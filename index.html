@@ -1,0 +1,2648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>FIGGO — Vinyl Street Figures</title>
+<meta name="description" content="FIGGO Collectibles — Eight chunky vinyl designer-toy street figures with live WebGL 360° chroma-keyed turntables, split-flap series typography, blind-box capsules, and full drop storefront.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@1,62..125,900&family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,800;1,900&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F03700;
+  --n:clamp(0.62px,min(100vw / 1600,100vh / 900),1.25px);
+  --ease-flap:cubic-bezier(.7,0,.2,1);
+  --ease-crowd:cubic-bezier(.7,0,.15,1);
+  --ease-pop:cubic-bezier(.3,1.5,.5,1);
+  --ease-chip:cubic-bezier(.3,1.4,.5,1);
+  --ease-flood:cubic-bezier(.6,0,.2,1);
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{
+  height:100%;overflow:hidden;
+  background:var(--bg);color:#fff;
+  font-family:"Barlow Condensed","Arial Narrow",sans-serif;
+  -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
+  user-select:none;
+  touch-action:pan-y;
+}
+button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
+a{color:inherit;text-decoration:none}
+svg{display:block}
+input,select{font:inherit;color:inherit}
+
+/* ===== FLOOD LAYER (§6) ===== */
+#flood{
+  position:fixed;inset:0;z-index:0;
+  pointer-events:none;overflow:hidden;
+}
+#flood i{
+  position:absolute;width:320px;height:320px;
+  border-radius:50%;will-change:transform;
+  transform:scale(0);transform-origin:center center;
+  display:block;
+}
+
+/* ===== 1600x900 STAGE (§2) ===== */
+#stage{
+  position:fixed;left:50%;top:50%;
+  width:1600px;height:900px;
+  transform-origin:0 0;z-index:1;
+  pointer-events:none;
+}
+body.phone #stage{
+  transition:transform .8s var(--ease-flood);
+}
+
+/* ===== GIANT SERIES WORD (§3) ===== */
+#word{
+  position:absolute;left:0;right:0;top:62px;height:260px;
+  padding:0 40px;display:flex;align-items:center;justify-content:center;
+  overflow:hidden;pointer-events:none;will-change:transform;
+  z-index:2;
+}
+#word .w{
+  position:absolute;left:50%;top:50%;
+  translate:-50% -50%;
+  transform:skewX(-9deg);
+  font-family:"Archivo","Arial Black",sans-serif;
+  font-weight:900;font-style:italic;
+  letter-spacing:-0.02em;line-height:1;
+  color:#fff;white-space:nowrap;
+  will-change:transform;
+}
+#word .w span{
+  display:inline-block;
+  transition:transform .7s var(--ease-flap);
+  will-change:transform;
+}
+body.pre #word .w span{transform:translateY(110%)}
+body.sets #word{opacity:0;transition:opacity .45s ease}
+#word{transition:opacity .45s ease}
+
+/* ===== FAR CROWD LAYER (§4) ===== */
+#far{
+  position:absolute;inset:0;width:1600px;height:900px;
+  background-size:1600px 900px;background-repeat:no-repeat;
+  background-position:0 0;
+  pointer-events:none;will-change:transform;
+  transition:opacity .5s ease;
+  z-index:3;
+}
+body.focus #far,body.sets #far,body.pre #far{opacity:0}
+
+/* ===== FIGURES CROWD (§4, §6, §7, §10) ===== */
+.fig{
+  position:absolute;
+  will-change:transform,opacity;
+  transition:opacity .45s ease,transform .9s var(--ease-crowd);
+  pointer-events:none;
+}
+body.pre .fig{
+  opacity:0;
+  transform:translateY(80px);
+}
+body.focus .fig:not(.active){
+  opacity:0;
+  pointer-events:none;
+}
+body.focus .fig.active{
+  z-index:900!important;
+}
+.fig .b{
+  position:absolute;inset:0;
+  pointer-events:none;
+}
+.fig .im{
+  position:absolute;inset:0;
+  background-size:1600px 900px;
+  background-repeat:no-repeat;
+  pointer-events:none;
+}
+.fig.spin .im{visibility:hidden}
+.fig .gl-cv,.fig .sc-cv{
+  position:absolute;pointer-events:none;
+}
+.fig .sc-cv{display:none}
+.fig.dragging .gl-cv{display:none}
+.fig.dragging .sc-cv{display:block}
+.fig .hit{
+  position:absolute;inset:6% 12% 0 12%;
+  border-radius:40% 40% 30% 30%;
+  pointer-events:auto;cursor:pointer;
+}
+body.hovering:not(.focus) .fig .hit{cursor:none}
+body.focus .fig:not(.active) .hit{pointer-events:none}
+body.focus .fig.active .hit{cursor:grab;inset:0}
+body.focus .fig.active.dragging .hit{cursor:grabbing}
+body.drawer-open .fig .hit{pointer-events:none}
+
+.fig .slabel{
+  position:absolute;left:50%;top:calc(100% + 14px);
+  transform:translateX(-50%);
+  white-space:nowrap;pointer-events:none;
+  font-weight:700;font-size:20px;letter-spacing:.04em;
+  color:#fff;opacity:0;
+  transition:opacity .4s ease;
+  text-shadow:0 2px 10px rgba(0,0,0,.22);
+}
+body.sets .fig .slabel{opacity:1;transition-delay:.35s}
+body.focus .fig .slabel{opacity:0}
+
+/* ===== VIEW CURSOR PILL (§5) ===== */
+#pill{
+  position:fixed;left:calc(var(--n) * -36);top:calc(var(--n) * -36);
+  width:calc(var(--n) * 72);height:calc(var(--n) * 72);
+  border-radius:50%;background:#111;color:#fff;
+  display:flex;align-items:center;justify-content:center;
+  font-weight:800;font-size:calc(var(--n) * 15);
+  letter-spacing:.08em;pointer-events:none;z-index:30;
+  scale:.3;opacity:0;
+  will-change:transform,scale,opacity;
+  transition:scale .35s cubic-bezier(.3,1.6,.5,1),opacity .2s ease;
+}
+body.hovering:not(.focus):not(.drawer-open) #pill{
+  scale:1;opacity:1;
+}
+
+/* ===== UI CHROME (§8) ===== */
+.ui{transition:opacity .8s ease .4s}
+body.pre .ui{opacity:0}
+
+/* Top bar */
+#top{
+  position:fixed;top:0;left:0;right:0;
+  height:calc(var(--n) * 60);
+  padding:0 calc(var(--n) * 30);
+  display:flex;align-items:center;justify-content:space-between;
+  z-index:5;pointer-events:none;
+}
+#top>*{pointer-events:auto}
+#topL{
+  display:flex;align-items:center;gap:calc(var(--n) * 16);
+  font-weight:700;font-size:calc(var(--n) * 17);
+  letter-spacing:.02em;white-space:nowrap;
+}
+.sig-svg{width:calc(var(--n) * 20);height:calc(var(--n) * 12);flex-shrink:0}
+.nav-link{
+  font-weight:700;font-size:calc(var(--n) * 17);
+  letter-spacing:.03em;text-transform:uppercase;
+  opacity:.92;transition:opacity .2s,transform .2s;
+  padding:calc(var(--n) * 4) 0;
+  position:relative;
+}
+.nav-link::after{
+  content:"";position:absolute;left:0;right:0;bottom:0;height:2px;
+  background:#fff;transform:scaleX(0);transform-origin:left center;
+  transition:transform .28s var(--ease-flap);
+}
+.nav-link:hover{opacity:1}
+.nav-link:hover::after{transform:scaleX(1)}
+.nav-dot{opacity:.42;font-size:calc(var(--n) * 14)}
+#sfxBtn{
+  display:inline-flex;align-items:center;gap:calc(var(--n) * 5);
+  padding:calc(var(--n) * 3) calc(var(--n) * 9);
+  border-radius:999px;border:1.5px solid rgba(255,255,255,.55);
+  font-size:calc(var(--n) * 12);font-weight:700;letter-spacing:.06em;
+  opacity:.85;transition:all .2s;
+}
+#sfxBtn.on{background:#fff;color:#111;border-color:#fff;opacity:1}
+#sfxBtn:hover{opacity:1}
+
+#logo{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  font-weight:900;font-style:italic;
+  font-size:calc(var(--n) * 40);line-height:1;
+  letter-spacing:-.01em;white-space:nowrap;
+  cursor:pointer;
+}
+#logo sup{
+  font-style:normal;font-size:.35em;
+  vertical-align:.95em;margin-left:.04em;
+  font-weight:800;
+}
+
+#topR{
+  display:flex;align-items:center;gap:calc(var(--n) * 14);
+  font-weight:700;font-size:calc(var(--n) * 17);
+  letter-spacing:.02em;white-space:nowrap;
+}
+.bat-wrap{display:inline-flex;align-items:center;gap:calc(var(--n) * 7)}
+.bat-svg{width:calc(var(--n) * 31);height:calc(var(--n) * 14)}
+#bagBtn{
+  height:calc(var(--n) * 38);
+  padding:0 calc(var(--n) * 30);
+  border:2px solid #fff;border-radius:999px;
+  font-weight:700;font-size:calc(var(--n) * 17);
+  letter-spacing:.04em;white-space:nowrap;
+  display:inline-flex;align-items:center;justify-content:center;
+  transition:background .2s,color .2s,transform .2s;
+  transform-origin:center center;
+}
+#bagBtn:hover{background:#fff;color:#111}
+#bagBtn.pop{animation:bagPop .5s ease}
+@keyframes bagPop{
+  0%{transform:scale(1);background:transparent;color:#fff}
+  40%{transform:scale(1.15);background:#fff;color:#111}
+  100%{transform:scale(1);background:transparent;color:#fff}
+}
+
+/* QR code (§8) */
+#qr{
+  position:fixed;left:calc(var(--n) * 30);top:calc(var(--n) * 68);
+  width:calc(var(--n) * 63);height:calc(var(--n) * 63);
+  padding:calc(var(--n) * 3);
+  background:#fff;z-index:5;cursor:pointer;
+  box-shadow:0 4px 14px rgba(0,0,0,.16);
+  transition:transform .28s var(--ease-pop);
+}
+#qr:hover{transform:scale(1.08)}
+#qr svg{width:100%;height:100%}
+
+/* View toggle pill (§8) */
+#toggle{
+  position:fixed;right:calc(var(--n) * 30);
+  top:50%;transform:translateY(-60%);
+  width:calc(var(--n) * 42);height:calc(var(--n) * 156);
+  border-radius:999px;background:#fff;
+  box-shadow:0 8px 26px rgba(0,0,0,.18);
+  z-index:5;display:flex;flex-direction:column;
+  padding:calc(var(--n) * 4);
+  transition:opacity .35s ease,transform .35s ease;
+}
+body.focus #toggle{opacity:0;pointer-events:none;transform:translateY(-60%) translateX(20px)}
+#toggle .knob{
+  position:absolute;left:calc(var(--n) * 4);right:calc(var(--n) * 4);
+  top:4px;
+  height:calc(50% - 4px);
+  border-radius:999px;background:#111;
+  transition:transform .45s var(--ease-flood);
+  z-index:0;
+}
+body.sets #toggle .knob{
+  transform:translateY(100%);
+}
+#toggle button{
+  flex:1;position:relative;z-index:1;
+  display:flex;align-items:center;justify-content:center;
+  font-weight:800;font-size:calc(var(--n) * 14);
+  letter-spacing:.06em;color:#111;
+  transition:color .3s ease;
+}
+#toggle button span{
+  display:inline-block;
+  transform:rotate(-90deg);
+  white-space:nowrap;
+}
+#toggle button[aria-pressed="true"]{color:#fff}
+
+/* Bottom bar (§8) */
+#bot{
+  position:fixed;bottom:0;left:0;right:0;
+  height:calc(var(--n) * 170);
+  padding:0 calc(var(--n) * 30) calc(var(--n) * 28);
+  display:flex;align-items:flex-end;justify-content:space-between;
+  gap:calc(var(--n) * 20);
+  z-index:5;pointer-events:none;
+}
+#bot>*{pointer-events:auto}
+
+/* Index + rolling name */
+#idxWrap{width:calc(var(--n) * 330);flex-shrink:0}
+#idxTop{
+  display:flex;align-items:center;gap:calc(var(--n) * 12);
+  margin-bottom:calc(var(--n) * 2);
+}
+#counter{
+  font-weight:700;font-size:calc(var(--n) * 19);
+  letter-spacing:.04em;font-variant-numeric:tabular-nums;
+}
+#moreBtn{
+  width:calc(var(--n) * 32);height:calc(var(--n) * 32);
+  border-radius:50%;border:1.8px solid #fff;
+  display:inline-flex;align-items:center;justify-content:center;
+  font-weight:800;font-size:calc(var(--n) * 16);line-height:1;
+  letter-spacing:.06em;padding-bottom:calc(var(--n) * 2);
+  transition:background .2s,color .2s,transform .2s;
+}
+#moreBtn:hover{background:#fff;color:#111;transform:scale(1.08)}
+#nameMask{
+  position:relative;height:calc(var(--n) * 86);
+  overflow:hidden;
+}
+#nameMask .nm{
+  position:absolute;left:0;bottom:0;
+  font-weight:900;font-style:italic;
+  font-size:calc(var(--n) * 92);line-height:.95;
+  letter-spacing:-.01em;white-space:nowrap;
+  transition:transform .6s var(--ease-flap);
+  will-change:transform;
+}
+
+/* Chips */
+#chips{
+  display:flex;align-items:center;justify-content:center;
+  gap:calc(var(--n) * 22);
+  flex:1;
+  transition:opacity .35s ease;
+}
+body.focus #chips{opacity:0;pointer-events:none}
+.chip{
+  width:calc(var(--n) * 250);height:calc(var(--n) * 78);
+  padding:calc(var(--n) * 6);
+  background:#fff;border-radius:999px;
+  display:flex;align-items:center;gap:calc(var(--n) * 12);
+  box-shadow:0 4px 18px rgba(0,0,0,.09);
+  color:#111;text-align:left;cursor:pointer;
+  will-change:transform,opacity;
+  transition:transform .42s var(--ease-chip),opacity .28s ease;
+}
+.chip:hover{transform:translateY(-4px)}
+.chip.out{transform:translateY(130px);opacity:0;transition:transform .22s ease,opacity .18s ease}
+.chip .thumb{
+  width:calc(var(--n) * 66);height:calc(var(--n) * 66);
+  border-radius:50%;flex-shrink:0;
+  background-color:#f2f2f2;
+  background-repeat:no-repeat;
+  overflow:hidden;
+}
+.chip .info{min-width:0;padding-right:calc(var(--n) * 12)}
+.chip .cn{
+  font-weight:800;font-size:calc(var(--n) * 21);
+  line-height:1.02;letter-spacing:.01em;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.chip .cp{
+  font-weight:700;font-size:calc(var(--n) * 21);
+  line-height:1.05;color:#222;margin-top:calc(var(--n) * 2);
+}
+
+/* Shop This CTA */
+#shopWrap{
+  display:flex;align-items:center;gap:calc(var(--n) * 18);
+  flex-shrink:0;
+}
+#shopLbl{
+  font-weight:900;font-style:italic;
+  font-size:calc(var(--n) * 50);line-height:1;
+  letter-spacing:-.01em;white-space:nowrap;
+}
+#shopBtn{
+  width:calc(var(--n) * 86);height:calc(var(--n) * 86);
+  border-radius:50%;background:#111;color:#fff;
+  display:inline-flex;align-items:center;justify-content:center;
+  box-shadow:0 8px 24px rgba(0,0,0,.22);
+  transition:transform .32s var(--ease-pop);
+}
+#shopBtn svg{
+  width:calc(var(--n) * 34);height:calc(var(--n) * 34);
+  transition:transform .35s var(--ease-pop);
+}
+#shopBtn:hover{transform:scale(1.06)}
+#shopBtn:hover svg{transform:rotate(90deg)}
+
+/* ===== DRAG HINT & CLOSE BUTTON (§6) ===== */
+#hint{
+  position:fixed;z-index:8;
+  height:calc(var(--n) * 40);
+  padding:0 calc(var(--n) * 18);
+  border-radius:999px;background:#111;color:#fff;
+  display:inline-flex;align-items:center;gap:calc(var(--n) * 9);
+  font-weight:800;font-size:calc(var(--n) * 15);
+  letter-spacing:.08em;white-space:nowrap;
+  pointer-events:none;
+  opacity:0;transform:translate(-50%,14px);
+  transition:opacity .45s ease,transform .45s ease;
+}
+#hint.show{
+  opacity:1;transform:translate(-50%,0);
+  transition-delay:.5s;
+}
+#hint.hide-drag{
+  opacity:0!important;transition-delay:0s!important;
+}
+#hint svg{width:calc(var(--n) * 22);height:calc(var(--n) * 22)}
+
+#x{
+  position:fixed;right:calc(var(--n) * 440);top:calc(var(--n) * 80);
+  width:calc(var(--n) * 46);height:calc(var(--n) * 46);
+  border-radius:50%;background:#fff;color:#111;
+  display:inline-flex;align-items:center;justify-content:center;
+  box-shadow:0 8px 22px rgba(0,0,0,.2);
+  z-index:12;
+  opacity:0;pointer-events:none;
+  transform:scale(.5) rotate(-90deg);
+  transition:opacity .3s ease,transform .45s var(--ease-pop);
+}
+#x svg{width:calc(var(--n) * 18);height:calc(var(--n) * 18)}
+body.focus #x{
+  opacity:1;pointer-events:auto;
+  transform:scale(1) rotate(0deg);
+  transition-delay:.2s;
+}
+body.focus #x:hover{transform:scale(1.1) rotate(90deg)}
+
+/* ===== TORN-PAPER RECEIPT (§9) ===== */
+#rc{
+  position:fixed;right:calc(var(--n) * 90);top:0;
+  width:calc(var(--n) * 330);
+  padding:calc(var(--n) * 22) calc(var(--n) * 24) calc(var(--n) * 26);
+  background:#fff;color:#111;
+  box-shadow:0 12px 24px rgba(0,0,0,.15);
+  z-index:11;
+  transform:translateY(-115%);
+  will-change:transform;
+  contain:layout paint;
+  transition:transform .8s var(--ease-crowd);
+}
+body.focus #rc{
+  transform:translateY(calc(var(--n) * 70));
+  transition-delay:.32s;
+}
+#rc::after,.rc-zig::after{
+  content:"";position:absolute;left:0;right:0;bottom:-10px;height:10px;
+  background:
+    linear-gradient(135deg,#fff 50%,transparent 50%) 0 0 / 10px 10px repeat-x,
+    linear-gradient(225deg,#fff 50%,transparent 50%) 0 0 / 10px 10px repeat-x;
+}
+.rc-logo{
+  font-weight:900;font-style:italic;
+  font-size:calc(var(--n) * 40);line-height:1;
+  text-align:center;letter-spacing:-.01em;
+}
+.rc-logo sup{font-style:normal;font-size:.38em;vertical-align:.78em}
+.rc-meta{
+  text-align:center;font-weight:600;font-size:calc(var(--n) * 12);
+  letter-spacing:.08em;color:#444;
+  margin:calc(var(--n) * 6) 0 calc(var(--n) * 14);
+}
+.rc-list{
+  list-style:none;border-top:1px dashed #999;
+}
+.rc-row{
+  display:grid;grid-template-columns:calc(var(--n) * 26) 1fr auto;
+  align-items:center;
+  padding:calc(var(--n) * 10) 0;
+  font-weight:700;font-size:calc(var(--n) * 16);
+  border-bottom:1px dashed #ccc;
+}
+.rc-row .rn{color:#888;font-variant-numeric:tabular-nums}
+.rc-sums{
+  padding:calc(var(--n) * 12) 0 calc(var(--n) * 10);
+  display:flex;flex-direction:column;gap:calc(var(--n) * 4);
+}
+.rc-sline{
+  display:flex;justify-content:space-between;
+  font-size:calc(var(--n) * 13);font-weight:600;color:#555;
+  letter-spacing:.04em;
+}
+.rc-total{
+  display:flex;justify-content:space-between;align-items:baseline;
+  padding:calc(var(--n) * 6) 0 calc(var(--n) * 14);
+  font-weight:800;font-size:calc(var(--n) * 20);
+}
+.rc-total b{
+  font-size:calc(var(--n) * 34);line-height:1;
+  font-weight:900;letter-spacing:-.01em;
+}
+.rc-cta{
+  width:100%;height:calc(var(--n) * 42);
+  background:#111;color:#fff;
+  font-weight:800;font-size:calc(var(--n) * 14);
+  letter-spacing:.08em;text-transform:uppercase;
+  transition:background-color .22s ease,transform .18s ease;
+}
+.rc-cta:hover{background:var(--bg);transform:translateY(-1px)}
+.rc-bar{
+  height:calc(var(--n) * 44);margin:calc(var(--n) * 14) 0 calc(var(--n) * 8);
+  background:repeating-linear-gradient(
+    90deg,
+    #111 0 2px, transparent 2px 4px,
+    #111 4px 7px, transparent 7px 9px,
+    #111 9px 10px, transparent 10px 13px,
+    #111 13px 16px, transparent 16px 18px,
+    #111 18px 19px, transparent 19px 22px,
+    #111 22px 25px, transparent 25px 27px
+  );
+}
+.rc-thx{
+  text-align:center;font-weight:700;font-size:calc(var(--n) * 11);
+  letter-spacing:.1em;color:#333;
+}
+
+/* Flying bag thumbnail (§8) */
+.fly-thumb{
+  position:fixed;width:60px;height:60px;border-radius:50%;
+  background-repeat:no-repeat;background-color:#fff;
+  box-shadow:0 8px 22px rgba(0,0,0,.28);
+  pointer-events:none;z-index:90;
+}
+
+/* Toast */
+#toast{
+  position:fixed;left:50%;bottom:calc(var(--n) * 30);
+  transform:translate(-50%,30px);opacity:0;
+  background:#111;color:#fff;
+  padding:10px 22px;border-radius:999px;
+  font-weight:800;font-size:15px;letter-spacing:.08em;
+  text-transform:uppercase;pointer-events:none;z-index:120;
+  box-shadow:0 12px 30px rgba(0,0,0,.35);
+  transition:transform .32s var(--ease-pop),opacity .25s ease;
+  white-space:nowrap;
+}
+#toast.show{transform:translate(-50%,0);opacity:1}
+
+/* ===== UPGRADED STOREFRONT DRAWERS ===== */
+#backdrop{
+  position:fixed;inset:0;background:rgba(10,10,12,.58);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  z-index:35;opacity:0;pointer-events:none;
+  transition:opacity .3s ease;
+}
+#backdrop.open{opacity:1;pointer-events:auto}
+
+.drawer{
+  position:fixed;top:0;right:0;bottom:0;
+  width:min(720px,96vw);
+  background:#f4f3ef;color:#111;
+  z-index:40;display:flex;flex-direction:column;
+  transform:translateX(104%);
+  transition:transform .48s var(--ease-crowd);
+  box-shadow:-24px 0 60px rgba(0,0,0,.32);
+}
+.drawer.narrow{width:min(490px,96vw)}
+.drawer.open{transform:translateX(0)}
+.d-head{
+  padding:20px 24px;border-bottom:2px solid #111;
+  background:#fff;display:flex;align-items:center;justify-content:space-between;gap:12px;
+}
+.d-kicker{font-size:12px;font-weight:700;letter-spacing:.12em;color:#666;text-transform:uppercase}
+.d-title{font-weight:900;font-style:italic;font-size:34px;line-height:1;letter-spacing:-.01em}
+.d-close{
+  width:40px;height:40px;border-radius:50%;border:2px solid #111;
+  display:inline-flex;align-items:center;justify-content:center;
+  font-size:22px;font-weight:800;line-height:1;
+  transition:background .2s,color .2s,transform .25s var(--ease-pop);
+}
+.d-close:hover{background:#111;color:#fff;transform:rotate(90deg)}
+.d-body{flex:1;overflow-y:auto;padding:20px 24px;user-select:text}
+.d-foot{padding:16px 24px 22px;border-top:2px solid #111;background:#fff}
+
+/* Store Controls & Grid */
+.st-tools{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+.st-inp{
+  flex:1;min-width:180px;height:40px;padding:0 14px;
+  background:#fff;border:2px solid #111;border-radius:8px;
+  font-weight:700;font-size:15px;letter-spacing:.03em;color:#111;
+  outline:none;
+}
+.st-sel{
+  height:40px;padding:0 12px;background:#fff;border:2px solid #111;border-radius:8px;
+  font-weight:700;font-size:14px;letter-spacing:.04em;color:#111;cursor:pointer;
+}
+.fpills{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:12px}
+.fpill{
+  height:30px;padding:0 12px;border-radius:999px;
+  border:1.5px solid #111;background:#fff;color:#111;
+  font-weight:800;font-size:13px;letter-spacing:.06em;
+  transition:all .18s;
+}
+.fpill.on{background:#111;color:#fff}
+.st-grid{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(195px,1fr));
+  gap:14px;margin-top:10px;
+}
+.st-card{
+  background:#fff;border:2px solid #111;border-radius:12px;
+  overflow:hidden;display:flex;flex-direction:column;
+  transition:transform .22s ease,box-shadow .22s ease;
+}
+.st-card:hover{transform:translateY(-3px);box-shadow:0 8px 0 #111}
+.st-pic{
+  position:relative;height:142px;
+  display:flex;align-items:center;justify-content:center;
+  overflow:hidden;
+}
+.st-pic .orb{
+  width:112px;height:112px;border-radius:50%;
+  background-repeat:no-repeat;background-color:rgba(255,255,255,.92);
+  border:2px solid #111;box-shadow:0 6px 16px rgba(0,0,0,.18);
+}
+.st-badge{
+  position:absolute;top:8px;left:8px;
+  background:#111;color:#fff;padding:2px 8px;border-radius:999px;
+  font-size:11px;font-weight:800;letter-spacing:.08em;
+}
+.st-cat{
+  position:absolute;top:8px;right:8px;
+  background:rgba(255,255,255,.92);color:#111;padding:2px 7px;border-radius:999px;
+  font-size:11px;font-weight:800;letter-spacing:.06em;
+}
+.st-meta{padding:12px;flex:1;display:flex;flex-direction:column;gap:4px}
+.st-ser{font-size:11px;font-weight:800;letter-spacing:.1em;color:#666}
+.st-name{font-size:20px;font-weight:900;line-height:1}
+.st-price{font-size:19px;font-weight:800;margin-top:2px}
+.st-actions{display:flex;gap:6px;margin-top:auto;padding-top:10px}
+.btn-sm{
+  flex:1;height:34px;border-radius:6px;font-weight:800;font-size:13px;
+  letter-spacing:.06em;text-transform:uppercase;
+  border:1.5px solid #111;transition:all .16s;
+}
+.btn-sm.pri{background:#111;color:#fff}
+.btn-sm.pri:hover{background:var(--bg);border-color:var(--bg)}
+.btn-sm.sec{background:#fff;color:#111}
+.btn-sm.sec:hover{background:#ecebe5}
+
+/* Blind Box Machine */
+.bb-stage{
+  position:relative;border:2px solid #111;border-radius:16px;
+  padding:28px 20px;text-align:center;color:#fff;
+  background:linear-gradient(135deg,#18181b 0%,#27272a 50%,#111 100%);
+  overflow:hidden;margin-bottom:18px;
+}
+.bb-pack{
+  width:190px;height:230px;margin:0 auto 18px;
+  border-radius:14px;position:relative;
+  background:linear-gradient(160deg,#F03700 0%,#F2479B 35%,#7A35E0 68%,#1F64E0 100%);
+  border:3px solid #fff;
+  box-shadow:0 16px 36px rgba(0,0,0,.45);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  transition:transform .3s ease;
+}
+.bb-pack.shaking{animation:bbShake .72s cubic-bezier(.36,.07,.19,.97)}
+@keyframes bbShake{
+  0%,100%{transform:rotate(0) scale(1)}
+  15%{transform:rotate(-8deg) scale(1.06)}
+  30%{transform:rotate(9deg) scale(1.09)}
+  45%{transform:rotate(-10deg) scale(1.12)}
+  60%{transform:rotate(10deg) scale(1.14)}
+  75%{transform:rotate(-6deg) scale(1.1)}
+  90%{transform:rotate(4deg) scale(1.05)}
+}
+.bb-pack::before,.bb-pack::after{
+  content:"";position:absolute;left:-2px;right:-2px;height:14px;
+  background:repeating-linear-gradient(90deg,#fff 0 6px,transparent 6px 10px);
+  opacity:.85;
+}
+.bb-pack::before{top:0;border-radius:10px 10px 0 0}
+.bb-pack::after{bottom:0;border-radius:0 0 10px 10px}
+.bb-pack .bp-logo{font-weight:900;font-style:italic;font-size:44px;line-height:1;text-shadow:0 4px 12px rgba(0,0,0,.35)}
+.bb-pack .bp-sub{font-weight:800;font-size:13px;letter-spacing:.18em;margin-top:6px;background:#111;padding:3px 10px;border-radius:999px}
+.bb-flash{
+  position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;
+}
+.bb-flash.go{animation:bbFlash .45s ease}
+@keyframes bbFlash{0%{opacity:0}20%{opacity:.95}100%{opacity:0}}
+.bb-modes{display:flex;gap:10px;margin-bottom:14px}
+.bb-mode{
+  flex:1;padding:12px;border-radius:10px;border:2px solid #111;
+  background:#fff;color:#111;font-weight:800;font-size:15px;letter-spacing:.04em;
+  text-align:center;transition:all .16s;
+}
+.bb-mode.on{background:#111;color:#fff}
+.bb-cta{
+  width:100%;height:48px;border-radius:10px;background:#F03700;color:#fff;
+  border:2px solid #111;font-weight:900;font-style:italic;font-size:22px;
+  letter-spacing:.05em;transition:transform .16s,background .2s;
+}
+.bb-cta:hover{background:#111;transform:translateY(-2px)}
+.bb-results{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:16px}
+.bb-pull{
+  background:#fff;border:2px solid #111;border-radius:12px;padding:12px;
+  text-align:center;position:relative;
+  animation:pullPop .5s var(--ease-pop);
+}
+.bb-pull.chase{
+  background:linear-gradient(135deg,#fff8d6,#ffe0f3,#dff5ff);
+  border-color:#d49700;box-shadow:0 0 0 3px #111;
+}
+@keyframes pullPop{0%{transform:scale(.6) translateY(24px);opacity:0}100%{transform:scale(1) translateY(0);opacity:1}}
+.bb-pull .orb{
+  width:96px;height:96px;border-radius:50%;margin:0 auto 8px;
+  background-repeat:no-repeat;border:2px solid #111;
+}
+
+/* Vault / NFC / Footer */
+.nfc-card{
+  border:2px solid #111;border-radius:14px;padding:18px;
+  color:#fff;position:relative;overflow:hidden;margin-bottom:18px;
+}
+.nfc-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.nfc-chip{
+  display:inline-flex;align-items:center;gap:6px;
+  background:rgba(0,0,0,.35);padding:4px 10px;border-radius:999px;
+  font-size:11px;font-weight:800;letter-spacing:.1em;
+}
+.nfc-dot{width:8px;height:8px;border-radius:50%;background:#4ade80}
+.nfc-specs{
+  display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px;
+}
+.nfc-box{
+  background:rgba(0,0,0,.25);padding:10px 12px;border-radius:8px;
+}
+.nfc-box small{display:block;font-size:10px;letter-spacing:.1em;opacity:.8}
+.nfc-box b{font-size:18px;font-weight:800}
+.vault-grid{
+  display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0 18px;
+}
+.v-slot{
+  border:2px solid #111;border-radius:10px;padding:8px 6px;
+  text-align:center;background:#fff;opacity:.42;filter:grayscale(1);
+  cursor:pointer;transition:all .2s;
+}
+.v-slot.owned{opacity:1;filter:none;box-shadow:0 4px 0 #111}
+.v-slot:hover{opacity:1}
+.v-slot .mini{
+  width:46px;height:46px;border-radius:50%;margin:0 auto 4px;
+  background-repeat:no-repeat;border:1.5px solid #111;
+}
+.v-slot span{font-size:12px;font-weight:800;display:block}
+.v-footer{
+  margin-top:20px;padding-top:16px;border-top:2px dashed #bbb;
+  font-size:13px;color:#444;display:grid;gap:8px;
+}
+.v-news{display:flex;gap:8px}
+.v-news input{
+  flex:1;height:38px;padding:0 12px;border:2px solid #111;border-radius:6px;
+  background:#fff;color:#111;font-weight:700;font-size:14px;
+}
+.v-news button{
+  padding:0 16px;height:38px;background:#111;color:#fff;border-radius:6px;
+  font-weight:800;font-size:13px;letter-spacing:.08em;
+}
+
+/* Bag & Checkout */
+.ship-meter{
+  background:#fff;border:2px solid #111;border-radius:10px;padding:12px 14px;margin-bottom:14px;
+}
+.ship-track{height:8px;border-radius:999px;background:#e4e3dc;overflow:hidden;margin-top:6px}
+.ship-fill{height:100%;background:#111;transition:width .35s ease}
+.bag-row{
+  display:grid;grid-template-columns:56px 1fr auto;gap:12px;align-items:center;
+  background:#fff;border:2px solid #111;border-radius:10px;padding:10px;margin-bottom:10px;
+}
+.bag-orb{
+  width:56px;height:56px;border-radius:50%;border:1.5px solid #111;
+  background-repeat:no-repeat;background-color:#f4f3ef;
+}
+.qty-ctrl{display:inline-flex;align-items:center;gap:6px;margin-top:4px}
+.qty-ctrl button{
+  width:24px;height:24px;border:1.5px solid #111;border-radius:4px;
+  font-weight:800;font-size:14px;display:inline-flex;align-items:center;justify-content:center;
+}
+.pay-opt{
+  display:flex;gap:8px;margin:10px 0 14px;
+}
+.pay-opt button{
+  flex:1;height:38px;border:2px solid #111;border-radius:8px;
+  background:#fff;font-weight:800;font-size:13px;letter-spacing:.04em;
+}
+.pay-opt button.on{background:#111;color:#fff}
+.d-field{margin-bottom:10px}
+.d-field label{display:block;font-size:12px;font-weight:800;letter-spacing:.08em;margin-bottom:4px;color:#444}
+.d-field input{
+  width:100%;height:38px;padding:0 12px;border:2px solid #111;border-radius:6px;
+  background:#fff;color:#111;font-weight:700;font-size:15px;
+}
+.order-rc{
+  background:#fff;color:#111;padding:24px;position:relative;
+  box-shadow:0 12px 26px rgba(0,0,0,.18);margin-bottom:16px;
+}
+
+/* Mobile / Phone adjustments (§2) */
+@media (max-width:760px){
+  :root{--n:clamp(0.7px,min(100vw / 560,100vh / 900),1px)}
+  .desktop-only{display:none!important}
+  #top{padding:0 14px;height:52px}
+  #topL{gap:8px}
+  #logo{font-size:28px}
+  #bagBtn{padding:0 14px;height:32px;font-size:14px}
+  #qr{width:46px;height:46px;left:12px;top:58px}
+  #toggle{right:10px;width:36px;height:132px;top:44%}
+  #bot{
+    height:auto;padding:0 14px 18px;
+    flex-wrap:wrap;gap:10px;
+  }
+  #idxWrap{width:auto;flex:1}
+  #nameMask{height:58px}
+  #nameMask .nm{font-size:62px}
+  #chips{order:3;width:100%;flex:none;gap:8px;justify-content:flex-start;overflow-x:auto;padding-bottom:2px;scrollbar-width:none;-ms-overflow-style:none}
+  #chips::-webkit-scrollbar{display:none}
+  .chip{width:190px;height:60px;flex-shrink:0}
+  .chip .thumb{width:48px;height:48px}
+  .chip .cn,.chip .cp{font-size:16px}
+  #shopLbl{display:none}
+  #shopBtn{width:58px;height:58px}
+  #rc{
+    right:12px;left:12px;width:auto;
+    max-height:46vh;overflow-y:auto;
+  }
+  body.focus #rc{transform:translateY(60px)}
+  #x{right:18px;top:68px;z-index:15}
+  .vault-grid{grid-template-columns:repeat(2,1fr)}
+}
+
+/* Reduced motion (§11) */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    transition-duration:.01s!important;
+    animation-duration:.01s!important;
+    animation-iteration-count:1!important;
+  }
+}
+</style>
+</head>
+<body class="pre">
+
+<!-- ===== COMPOSITOR FLOOD LAYER (§6) ===== -->
+<div id="flood" aria-hidden="true"></div>
+
+<!-- ===== 1600×900 DESIGN STAGE (§2) ===== -->
+<main id="stage" aria-label="FIGGO Vinyl Street Figures Stage">
+  <div id="word" aria-hidden="true"></div>
+  <div id="far" aria-hidden="true"></div>
+</main>
+
+<!-- ===== CUSTOM VIEW CURSOR (§5) ===== -->
+<div id="pill" aria-hidden="true">VIEW</div>
+
+<!-- ===== TOP CHROME (§8) ===== -->
+<header id="top" class="ui">
+  <div id="topL">
+    <span id="clock" class="desktop-only">--:--</span>
+    <svg class="sig-svg desktop-only" viewBox="0 0 20 12" fill="none" aria-hidden="true">
+      <path d="M2 10L6 2M8 10L12 2M14 10L18 2" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>
+    </svg>
+    <button type="button" class="nav-link" id="openStoreBtn" aria-label="Open collectibles catalog">COLLECTIBLES</button>
+    <span class="nav-dot desktop-only">·</span>
+    <button type="button" class="nav-link desktop-only" id="openBlindBtn" aria-label="Open blind box unboxer">BLIND BOX</button>
+    <span class="nav-dot desktop-only">·</span>
+    <button type="button" class="nav-link desktop-only" id="openVaultBtn" aria-label="Open collector vault">VAULT</button>
+    <button type="button" id="sfxBtn" class="desktop-only" aria-pressed="false" aria-label="Toggle sound effects">SFX OFF</button>
+  </div>
+
+  <div id="logo" role="button" tabindex="0" aria-label="FIGGO Home">FIGGO<sup>®</sup></div>
+
+  <div id="topR">
+    <span class="bat-wrap desktop-only" aria-hidden="true">
+      <svg class="bat-svg" viewBox="0 0 31 14" fill="none">
+        <rect x="1" y="1" width="25" height="12" rx="2.5" stroke="#fff" stroke-width="1.8"/>
+        <rect x="3.5" y="3.5" width="20" height="7" rx="1" fill="#fff"/>
+        <rect x="27.5" y="4.5" width="3" height="5" rx="1" fill="#fff"/>
+      </svg>
+      <span>100%</span>
+    </span>
+    <button type="button" id="bagBtn" aria-label="Open shopping bag">BAG (0)</button>
+  </div>
+</header>
+
+<!-- ===== QR AUTHENTICITY PASS TRIGGER (§8) ===== -->
+<button type="button" id="qr" class="ui" aria-label="Scan or open NFC Collector Pass"></button>
+
+<!-- ===== FIGURES / SETS TOGGLE (§8, §10) ===== -->
+<div id="toggle" class="ui" role="group" aria-label="View mode">
+  <div class="knob" aria-hidden="true"></div>
+  <button type="button" id="btnFigures" aria-pressed="true"><span>FIGURES</span></button>
+  <button type="button" id="btnSets" aria-pressed="false"><span>SETS</span></button>
+</div>
+
+<!-- ===== BOTTOM CHROME (§8) ===== -->
+<footer id="bot" class="ui">
+  <div id="idxWrap">
+    <div id="idxTop">
+      <span id="counter">02 / 08</span>
+      <button type="button" id="moreBtn" aria-label="Inspect selected figure in 360 degrees">···</button>
+    </div>
+    <div id="nameMask" aria-live="polite"></div>
+  </div>
+
+  <div id="chips" aria-label="Featured drop items"></div>
+
+  <div id="shopWrap">
+    <span id="shopLbl">SHOP THIS</span>
+    <button type="button" id="shopBtn" aria-label="Add active figure to bag">
+      <svg viewBox="0 0 34 34" fill="none" aria-hidden="true">
+        <path d="M17 6V28M6 17H28" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
+      </svg>
+    </button>
+  </div>
+</footer>
+
+<!-- ===== DRAG HINT & CLOSE BUTTON (§6) ===== -->
+<div id="hint" aria-hidden="true">
+  <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 12a9 4 0 0 0 18 0M21 12l-3-2M21 12l-2 3"/>
+  </svg>
+  <span>DRAG TO ROTATE · 360°</span>
+</div>
+
+<button type="button" id="x" aria-label="Close figure view">
+  <svg viewBox="0 0 18 18" fill="none" stroke="#111" stroke-width="2.6" stroke-linecap="round">
+    <path d="M3 3L15 15M15 3L3 15"/>
+  </svg>
+</button>
+
+<!-- ===== TORN-PAPER DROP RECEIPT (§9) ===== -->
+<aside id="rc" aria-label="Figure drop receipt">
+  <div class="rc-logo">FIGGO<sup>®</sup></div>
+  <div class="rc-meta" id="rcMeta">DROP 02 · STREET SERIES · VINYL</div>
+  <ol class="rc-list" id="rcList"></ol>
+  <div class="rc-sums">
+    <div class="rc-sline"><span>SUBTOTAL</span><span id="rcSub">$118.00</span></div>
+    <div class="rc-sline"><span>WHOLE DROP −10%</span><span id="rcDisc">−$11.80</span></div>
+  </div>
+  <div class="rc-total"><span>TOTAL</span><b id="rcTot">$106.20</b></div>
+  <button type="button" class="rc-cta" id="rcAddAll">ADD WHOLE DROP TO BAG →</button>
+  <div class="rc-bar" aria-hidden="true"></div>
+  <div class="rc-thx">THANK YOU FOR COLLECTING FIGGO.</div>
+</aside>
+
+<!-- ===== DRAWER BACKDROP ===== -->
+<div id="backdrop" aria-hidden="true"></div>
+
+<!-- ===== UPGRADE 1: FULL 24-ITEM DROP STORE ===== -->
+<aside class="drawer" id="drStore" role="dialog" aria-modal="true" aria-label="FIGGO Collectibles Store">
+  <div class="d-head">
+    <div>
+      <div class="d-kicker">DROP 01–08 · 24 COLLECTIBLES &amp; APPAREL</div>
+      <h2 class="d-title">FIGGO® STORE</h2>
+    </div>
+    <button type="button" class="d-close" data-close aria-label="Close store">×</button>
+  </div>
+  <div class="d-body">
+    <div class="st-tools">
+      <input class="st-inp" id="stSearch" placeholder="Search KAI, Hoodie, Plush, Boots...">
+      <select class="st-sel" id="stSort" aria-label="Sort products">
+        <option value="featured">Featured Order</option>
+        <option value="asc">Price: Low → High</option>
+        <option value="desc">Price: High → Low</option>
+      </select>
+    </div>
+    <div class="fpills" id="stCats"></div>
+    <div class="fpills" id="stSeries"></div>
+    <div class="st-grid" id="stGrid"></div>
+  </div>
+</aside>
+
+<!-- ===== UPGRADE 2: MYSTERY BLIND-BOX MACHINE ===== -->
+<aside class="drawer narrow" id="drBlindBox" role="dialog" aria-modal="true" aria-label="Blind Box Capsule Machine">
+  <div class="d-head">
+    <div>
+      <div class="d-kicker">LIMITED FOIL SERIES · 12% CHROME CHASE RATE</div>
+      <h2 class="d-title">BLIND BOX</h2>
+    </div>
+    <button type="button" class="d-close" data-close aria-label="Close blind box">×</button>
+  </div>
+  <div class="d-body">
+    <div class="bb-stage">
+      <div class="bb-flash" id="bbFlash"></div>
+      <div class="bb-pack" id="bbPack">
+        <div class="bp-logo">FIGGO</div>
+        <div class="bp-sub">SERIES 01 · VINYL</div>
+      </div>
+      <p style="font-size:15px;font-weight:700;letter-spacing:.05em;opacity:.92">
+        Pull any of the 8 street figures or unlock a numbered <b>Holographic Chrome Chase</b> edition into your Collector Vault.
+      </p>
+    </div>
+    <div class="bb-modes">
+      <button type="button" class="bb-mode on" data-pack="1">SINGLE CAPSULE · $54</button>
+      <button type="button" class="bb-mode" data-pack="3">3-PACK CRATE · $148</button>
+    </div>
+    <button type="button" class="bb-cta" id="bbCrackBtn">SHAKE &amp; CRACK CAPSULE →</button>
+    <div class="bb-results" id="bbResults"></div>
+  </div>
+</aside>
+
+<!-- ===== UPGRADE 3: COLLECTOR VAULT, NFC PASS & FOOTER ===== -->
+<aside class="drawer narrow" id="drVault" role="dialog" aria-modal="true" aria-label="Collector Vault and NFC Authenticity">
+  <div class="d-head">
+    <div>
+      <div class="d-kicker">NFC VERIFIED · SERIES 01 ARCHIVE</div>
+      <h2 class="d-title">COLLECTOR VAULT</h2>
+    </div>
+    <button type="button" class="d-close" data-close aria-label="Close vault">×</button>
+  </div>
+  <div class="d-body" id="vaultBody"></div>
+</aside>
+
+<!-- ===== UPGRADE 4: SHOPPING BAG & CHECKOUT ===== -->
+<aside class="drawer narrow" id="drBag" role="dialog" aria-modal="true" aria-label="Shopping Bag and Checkout">
+  <div class="d-head">
+    <div>
+      <div class="d-kicker">INSURED GLOBAL DISPATCH · FREE OVER $150</div>
+      <h2 class="d-title" id="bagTitle">YOUR BAG (0)</h2>
+    </div>
+    <button type="button" class="d-close" data-close aria-label="Close bag">×</button>
+  </div>
+  <div class="d-body" id="bagBody"></div>
+  <div class="d-foot" id="bagFoot"></div>
+</aside>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ===== EXACT ASSET URLS & DATA (§1, §4, §7, §8) ===== */
+  const FAR_URL = 'https://images.higgs.ai/?default=1&output=webp&url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20261210_105650_f227b128-70c8-4220-889a-e95a530c9591.219671691a7610e6154131c8b50fa9a5788f81f5821f20c29d470163a068b94e.png&w=3200&q=85';
+
+  const VIDEO_URLS = {
+    g1: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261210_113606_23be2f95-3130-4f2e-ba84-21d610cf8952.mp4',
+    g2: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261210_113151_7ee811ce-1673-47d8-97b5-b6120e23307d.mp4'
+  };
+
+  const FIGS = [
+    {
+      id:'bubble', num:'01', name:'BUBBLE', series:'CANDY', color:'#F2479B',
+      url:'https://images.higgs.ai/?default=1&output=webp&url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20261210_105459_52545da7-25ed-4ef9-a3fb-e9faa703e0d5.3c4beaf50ecbdbaa1c04832aed5e77545e763d8d8f98b891133b1121738da3b7.png&w=3200&q=85',
+      x:59.1, y:290.0, w:196.2, h:305.3,
+      vid:'g1', chroma:'green', x0:0, qw:552, cl:-0.1645, ct:-0.2461, cw:1.2869, ch:1.4174,
+      edition:'LTD 500', rarity:'RARE', heightCm:17.5, weightG:390, sculptor:'Mina K.',
+      lore:'Bubblegum-pop vandal with glossy acrylic goggles and puffed cloud soles.',
+      items:[
+        { name:'BUBBLE FIGURE', price:58, cat:'FIGURES', hx:.50, hy:.28, r:.20 },
+        { name:'PINK BOMBER',   price:88, cat:'APPAREL', hx:.76, hy:.52, r:.15 },
+        { name:'CLOUD SNEAKERS',price:64, cat:'GEAR',    hx:.74, hy:.83, r:.13 }
+      ]
+    },
+    {
+      id:'kai', num:'02', name:'KAI', series:'STREET', color:'#F03700',
+      url:'https://images.higgs.ai/?default=1&output=webp&url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20261210_105500_98e01df8-d424-4286-8de9-d8870addc217.7ea95989b33ee5f0def8ece66394ca22632c6e34d513be02097d2a661b69a5d6.png&w=3200&q=85',
+      x:550.9, y:260.0, w:318.8, h:469.1,
+      vid:'g1', chroma:'green', x0:552, qw:551, cl:-0.1114, ct:-0.2436, cw:1.2118, ch:1.4139,
+      edition:'HERO 750', rarity:'ICON', heightCm:21.0, weightG:510, sculptor:'Renji T.',
+      lore:'Frontline street skater carrying a hand-cast lightning-bolt maple deck.',
+      items:[
+        { name:'KAI FIGURE',  price:58, cat:'FIGURES', hx:.52, hy:.30, r:.20 },
+        { name:'MINI DECK',   price:24, cat:'GEAR',    hx:.15, hy:.72, r:.15 },
+        { name:'ORANGE CAP',  price:36, cat:'APPAREL', hx:.60, hy:.10, r:.20 }
+      ]
+    },
+    {
+      id:'volt', num:'03', name:'VOLT', series:'WIRED', color:'#4FB81C',
+      url:'assets/volt-cutout.webp',
+      x:220.0, y:337.6, w:240.3, h:340.0,
+      vid:'g2', chroma:'magenta', x0:0, qw:552, cl:-0.0384, ct:-0.1587, cw:1.0652, ch:1.2902,
+      edition:'LTD 450', rarity:'RARE', heightCm:18.5, weightG:430, sculptor:'Sora D.',
+      lore:'Acid-lime sound engineer wired into sub-bass rooftop frequencies.',
+      items:[
+        { name:'VOLT FIGURE',   price:58, cat:'FIGURES', hx:.50, hy:.30, r:.20 },
+        { name:'LIME HOODIE',   price:72, cat:'APPAREL', hx:.66, hy:.50, r:.15 },
+        { name:'BOLT SNEAKERS', price:64, cat:'GEAR',    hx:.70, hy:.82, r:.13 }
+      ]
+    },
+    {
+      id:'pixel', num:'04', name:'PIXEL', series:'GLITCH', color:'#7A35E0',
+      url:'https://images.higgs.ai/?default=1&output=webp&url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20261210_105503_3fcda68c-c1e3-45ae-aa46-4f8cce8b5ad4.01522dc8ce8e38fde9f917e9af6fbeb76e18a84d315dec32b21151b9279f6c43.png&w=3200&q=85',
+      x:422.6, y:284.4, w:177.1, h:267.9,
+      vid:'g1', chroma:'green', x0:1103, qw:551, cl:-0.1002, ct:-0.2211, cw:1.2204, ch:1.3851,
+      edition:'LTD 300', rarity:'EPIC', heightCm:17.0, weightG:375, sculptor:'Kaito N.',
+      lore:'Late-night arcade ghost wearing glowing X-eye phosphor lenses.',
+      items:[
+        { name:'PIXEL FIGURE',  price:58, cat:'FIGURES', hx:.50, hy:.30, r:.22 },
+        { name:'GLITCH HOODIE', price:78, cat:'APPAREL', hx:.64, hy:.52, r:.15 },
+        { name:'VOID KICKS',    price:64, cat:'GEAR',    hx:.58, hy:.86, r:.14 }
+      ]
+    },
+    {
+      id:'rin', num:'05', name:'RIN', series:'RAIN', color:'#6E8A2C',
+      url:'https://images.higgs.ai/?default=1&output=webp&url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20261210_105500_d5a93579-1f36-422c-9b22-cdcf28a15f55.730dd42ae8b87f170d7b7f9684a80a1c473261573720da31184bb96c48fde4ba.png&w=3200&q=85',
+      x:882.4, y:296.8, w:170.6, h:298.5,
+      vid:'g2', chroma:'magenta', x0:552, qw:551, cl:-0.1255, ct:-0.1349, cw:1.2859, ch:1.2618,
+      edition:'LTD 500', rarity:'RARE', heightCm:17.8, weightG:405, sculptor:'Yuki M.',
+      lore:'Monsoon alley scout with a detachable magnetic frog companion.',
+      items:[
+        { name:'RIN FIGURE',  price:58, cat:'FIGURES', hx:.46, hy:.30, r:.20 },
+        { name:'FROG PLUSH',  price:29, cat:'GEAR',    hx:.86, hy:.50, r:.13 },
+        { name:'RAIN PARKA',  price:84, cat:'APPAREL', hx:.42, hy:.62, r:.15 }
+      ]
+    },
+    {
+      id:'orbit', num:'06', name:'ORBIT', series:'ORBIT', color:'#1F64E0',
+      url:'https://images.higgs.ai/?default=1&output=webp&url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20261210_105455_63fc8712-5cad-428b-80ea-bbd106535d89.e1b6a4847c4ad019dd1b6492727956b0a1318736f831b7a22e547298fbd7ebf2.png&w=3200&q=85',
+      x:1067.4, y:284.1, w:139.4, h:245.9,
+      vid:'g2', chroma:'magenta', x0:1103, qw:551, cl:-0.1062, ct:-0.1290, cw:1.2897, ch:1.2553,
+      edition:'LTD 350', rarity:'EPIC', heightCm:18.0, weightG:440, sculptor:'Taro V.',
+      lore:'Cobalt zero-G traveler in a quilted micro-baffle astronaut puffer.',
+      items:[
+        { name:'ORBIT FIGURE', price:58, cat:'FIGURES', hx:.50, hy:.30, r:.22 },
+        { name:'ORBIT PUFFER', price:96, cat:'APPAREL', hx:.42, hy:.56, r:.15 },
+        { name:'MOON BOOTS',   price:68, cat:'GEAR',    hx:.62, hy:.85, r:.13 }
+      ]
+    },
+    {
+      id:'oni', num:'07', name:'ONI', series:'SPIRIT', color:'#D61F2C',
+      url:'https://images.higgs.ai/?default=1&output=webp&url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20261210_105502_31c72211-e232-403b-9bd2-1f232903570d.92caa445d2e165a3d401d7c8c91400c21c6f54a3047ea3527dc82c04eb32a2b8.png&w=3200&q=85',
+      x:1198.8, y:337.9, w:188.5, h:335.3,
+      vid:'g1', chroma:'green', x0:1654, qw:552, cl:-0.1366, ct:-0.1819, cw:1.3890, ch:1.3383,
+      edition:'LTD 250', rarity:'GRAIL', heightCm:19.0, weightG:465, sculptor:'Hana R.',
+      lore:'Crimson folklore guardian sculpted with matte horns and armored cuffs.',
+      items:[
+        { name:'ONI FIGURE', price:58, cat:'FIGURES', hx:.48, hy:.27, r:.21 },
+        { name:'RED HOODIE', price:72, cat:'APPAREL', hx:.76, hy:.50, r:.15 },
+        { name:'WAR KICKS',  price:64, cat:'GEAR',    hx:.76, hy:.86, r:.13 }
+      ]
+    },
+    {
+      id:'drip', num:'08', name:'DRIP', series:'SUNNY', color:'#F2A900',
+      url:'https://images.higgs.ai/?default=1&output=webp&url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20261210_105615_a3dd4095-5167-43dd-825e-786c64cd4c6e.3aa0610c6d840667f645be06310b8fd2775081fa1ad6724446392eec3cac962e.png&w=3200&q=85',
+      x:1370.0, y:284.4, w:144.4, h:255.9,
+      vid:'g2', chroma:'magenta', x0:1654, qw:552, cl:-0.0994, ct:-0.1236, cw:1.2925, ch:1.2499,
+      edition:'LTD 500', rarity:'RARE', heightCm:17.2, weightG:395, sculptor:'Mina K.',
+      lore:'High-vis yellow courier built with glossy PVC rain slicker finishing.',
+      items:[
+        { name:'DRIP FIGURE',  price:58, cat:'FIGURES', hx:.50, hy:.30, r:.20 },
+        { name:'RAIN SLICKER', price:74, cat:'APPAREL', hx:.60, hy:.55, r:.15 },
+        { name:'YELLOW BOOTS', price:54, cat:'GEAR',    hx:.62, hy:.86, r:.13 }
+      ]
+    }
+  ];
+
+  const JITTER_X = [0, -40, 30, -20, 25, -35, 40, -15];
+  const JITTER_Y = [0, 30, -18, 24, -26, 10, -30, 20];
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ===== STATE ===== */
+  const state = {
+    activeIdx: 1,      // starts on KAI ("STREET" / #F03700)
+    openIdx: -1,
+    wordIdx: 1,
+    inSets: false,
+    drawer: null,
+    sfx: false,
+    bag: [],
+    promo: '',
+    payMethod: 'Collector Credit',
+    lastOrder: null,
+    packCount: 1,
+    stCat: 'ALL',
+    stSeries: 'ALL',
+    stQuery: '',
+    stSort: 'featured',
+    vault: new Set(['kai'])
+  };
+  try {
+    const savedVault = JSON.parse(localStorage.getItem('figgo_vault_v1') || 'null');
+    if (Array.isArray(savedVault) && savedVault.length) state.vault = new Set(savedVault);
+  } catch {}
+  function saveVault() {
+    try { localStorage.setItem('figgo_vault_v1', JSON.stringify([...state.vault])); } catch {}
+  }
+
+  /* ===== ELEMENTS ===== */
+  const body = document.body;
+  const floodEl = document.getElementById('flood');
+  const stageEl = document.getElementById('stage');
+  const wordEl = document.getElementById('word');
+  const farEl = document.getElementById('far');
+  const pillEl = document.getElementById('pill');
+  const counterEl = document.getElementById('counter');
+  const nameMaskEl = document.getElementById('nameMask');
+  const chipsEl = document.getElementById('chips');
+  const bagBtn = document.getElementById('bagBtn');
+  const hintEl = document.getElementById('hint');
+  const rcEl = document.getElementById('rc');
+  const backdropEl = document.getElementById('backdrop');
+  const toastEl = document.getElementById('toast');
+
+  farEl.style.backgroundImage = `url("${FAR_URL}")`;
+
+  /* ===== WEB AUDIO TACTILE SFX (OPTIONAL) ===== */
+  let audioCtx = null;
+  function playSfx(type) {
+    if (!state.sfx) return;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const t = audioCtx.currentTime;
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.connect(g); g.connect(audioCtx.destination);
+      if (type === 'hover') {
+        o.type = 'sine'; o.frequency.setValueAtTime(520, t); o.frequency.exponentialRampToValueAtTime(760, t + 0.05);
+        g.gain.setValueAtTime(0.035, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+        o.start(t); o.stop(t + 0.065);
+      } else if (type === 'flood') {
+        o.type = 'triangle'; o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.34);
+        g.gain.setValueAtTime(0.11, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+        o.start(t); o.stop(t + 0.37);
+      } else if (type === 'bag') {
+        o.type = 'square'; o.frequency.setValueAtTime(440, t); o.frequency.setValueAtTime(660, t + 0.06);
+        g.gain.setValueAtTime(0.035, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+        o.start(t); o.stop(t + 0.17);
+      } else if (type === 'crack') {
+        o.type = 'sawtooth'; o.frequency.setValueAtTime(220, t); o.frequency.exponentialRampToValueAtTime(880, t + 0.25);
+        g.gain.setValueAtTime(0.06, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+        o.start(t); o.stop(t + 0.3);
+      }
+    } catch {}
+  }
+
+  /* ===== TOAST ===== */
+  let toastTimer = null;
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2300);
+  }
+
+  /* ===== CLOCK (§8) ===== */
+  function updateClock() {
+    document.getElementById('clock').textContent =
+      new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  }
+  updateClock();
+  setInterval(updateClock, 15000);
+
+  /* ===== GENERATED 25×25 QR SVG (§8) ===== */
+  function buildQrSvg(seedStr = 'FIGGO-STREET-02') {
+    const N = 25;
+    let h = 2166136261;
+    for (let i = 0; i < seedStr.length; i++) {
+      h ^= seedStr.charCodeAt(i); h = Math.imul(h, 16777619);
+    }
+    const rnd = () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return (h >>> 0) / 4294967296; };
+    const isFinder = (r, c, r0, c0) => {
+      const dr = r - r0, dc = c - c0;
+      if (dr < 0 || dr > 6 || dc < 0 || dc > 6) return -1;
+      if (dr === 0 || dr === 6 || dc === 0 || dc === 6) return 1;
+      if (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4) return 1;
+      return 0;
+    };
+    let rects = '';
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        let f = isFinder(r, c, 0, 0);
+        if (f < 0) f = isFinder(r, c, 0, N - 7);
+        if (f < 0) f = isFinder(r, c, N - 7, 0);
+        const on = f >= 0 ? f === 1 :
+          ((r === 7 && c < 8) || (c === 7 && r < 8) || (r === 7 && c >= N - 8) || (c === N - 8 && r < 8) || (r === N - 8 && c < 8) || (c === 7 && r >= N - 8)) ? false :
+          rnd() > 0.48;
+        if (on) rects += `<rect x="${c}" y="${r}" width="1" height="1"/>`;
+      }
+    }
+    return `<svg viewBox="0 0 ${N} ${N}" fill="#111" shape-rendering="crispEdges" aria-hidden="true">${rects}</svg>`;
+  }
+  document.getElementById('qr').innerHTML = buildQrSvg('FIGGO-COLLECTIBLES-2026');
+
+  /* ===== STAGE SCALING (§2) ===== */
+  let stageScale = 1;
+  let isPhone = false;
+  function layoutStage() {
+    const w = window.innerWidth, h = window.innerHeight;
+    const nVal = Math.max(0.62, Math.min(Math.min(w / 1600, h / 900), 1.25));
+    document.documentElement.style.setProperty('--n', nVal.toFixed(4) + 'px');
+    isPhone = w <= 760;
+    body.classList.toggle('phone', isPhone);
+    if (isPhone) {
+      stageScale = Math.min(w / 720, (h - 250) / 520);
+      const fig = FIGS[state.openIdx >= 0 ? state.openIdx : state.activeIdx];
+      const cx = Math.max(440, Math.min(1160, fig.x + fig.w / 2));
+      stageEl.style.transform = `translate(${(-cx * stageScale).toFixed(2)}px, ${(-470 * stageScale + 20).toFixed(2)}px) scale(${stageScale.toFixed(5)})`;
+      wordEl.style.left = (cx - 400) + 'px';
+      wordEl.style.right = 'auto';
+      wordEl.style.width = '800px';
+    } else {
+      stageScale = Math.min(w / 1600, h / 900) * 0.995;
+      stageEl.style.transform = `translate(${(-800 * stageScale).toFixed(2)}px, ${(-450 * stageScale).toFixed(2)}px) scale(${stageScale.toFixed(5)})`;
+      wordEl.style.left = '0';
+      wordEl.style.right = '0';
+      wordEl.style.width = '';
+    }
+    if (state.inSets) applySetsLayout();
+    if (state.openIdx >= 0) positionHint();
+  }
+
+  /* ===== GIANT SERIES WORD FIT & SPLIT-FLAP SWAP (§3) ===== */
+  const fitCache = new Map();
+  const measureEl = document.createElement('span');
+  measureEl.style.cssText = 'position:fixed;left:-9999px;top:-9999px;visibility:hidden;white-space:nowrap;font-family:"Archivo","Arial Black",sans-serif;font-weight:900;font-style:italic;letter-spacing:-0.02em;line-height:1;';
+  document.body.appendChild(measureEl);
+
+  function getWordLimit() {
+    if (isPhone) return Math.min(1380, (window.innerWidth / Math.max(0.2, stageScale)) * 0.9);
+    return 1380;
+  }
+
+  function measureWordFit(word) {
+    const limit = getWordLimit();
+    const key = word + '|' + Math.round(limit);
+    if (fitCache.has(key)) return fitCache.get(key);
+    let fs = isPhone ? Math.min(422, limit * 0.3) : 422;
+    measureEl.textContent = word;
+    measureEl.style.fontSize = fs + 'px';
+    let lo = 62, hi = 125, best = 62;
+    for (let i = 0; i < 9; i++) {
+      const mid = (lo + hi) / 2;
+      measureEl.style.fontStretch = mid + '%';
+      const w = measureEl.getBoundingClientRect().width;
+      if (w <= limit) { best = mid; lo = mid; } else { hi = mid; }
+    }
+    measureEl.style.fontStretch = best + '%';
+    const wFinal = measureEl.getBoundingClientRect().width;
+    if (wFinal > 0 && wFinal < limit * 0.8) {
+      fs = Math.min(fs * 1.12, fs * (limit * 0.88 / wFinal));
+    }
+    const res = { fs, stretch: best };
+    fitCache.set(key, res);
+    return res;
+  }
+
+  function makeWordNode(word, offsetPct) {
+    const fit = measureWordFit(word);
+    const wrap = document.createElement('div');
+    wrap.className = 'w';
+    wrap.style.fontSize = fit.fs.toFixed(1) + 'px';
+    wrap.style.fontStretch = fit.stretch.toFixed(2) + '%';
+    [...word].forEach((ch) => {
+      const sp = document.createElement('span');
+      sp.textContent = ch;
+      if (offsetPct !== null) sp.style.transform = `translateY(${offsetPct}%)`;
+      wrap.appendChild(sp);
+    });
+    return wrap;
+  }
+
+  let currentWordText = 'STREET';
+  let wordNode = makeWordNode('STREET', null);
+  wordEl.appendChild(wordNode);
+
+  function swapWord(word, dir = 1) {
+    if (word === currentWordText) return;
+    currentWordText = word;
+    const oldNode = wordNode;
+    const oldSpans = oldNode.querySelectorAll('span');
+    oldSpans.forEach((sp, k) => {
+      sp.style.transitionDelay = (k * 0.03).toFixed(3) + 's';
+      sp.style.transform = `translateY(${-dir * 105}%)`;
+    });
+    setTimeout(() => oldNode.remove(), 900);
+
+    const newNode = makeWordNode(word, dir * 105);
+    wordEl.appendChild(newNode);
+    wordNode = newNode;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        newNode.querySelectorAll('span').forEach((sp, k) => {
+          sp.style.transitionDelay = (0.05 + k * 0.035).toFixed(3) + 's';
+          sp.style.transform = 'translateY(0%)';
+        });
+      });
+    });
+  }
+
+  /* ===== CHIP CROP MATH (§8) ===== */
+  function itemCropStyle(fig, it) {
+    const diam = 2 * it.r * fig.w;
+    const cx = fig.x + it.hx * fig.w;
+    const cy = fig.y + it.hy * fig.h;
+    const bx = (1600 / diam) * 100;
+    const by = (900 / diam) * 100;
+    const px = ((cx - 0.5 * diam) / (1600 - diam)) * 100;
+    const py = ((cy - 0.5 * diam) / (900 - diam)) * 100;
+    return `background-image:url('${fig.url}');background-size:${bx.toFixed(2)}% ${by.toFixed(2)}%;background-position:${px.toFixed(2)}% ${py.toFixed(2)}%;`;
+  }
+
+  /* ===== BUILD CROWD DOM (§4) ===== */
+  const figEls = FIGS.map((fig, idx) => {
+    const el = document.createElement('div');
+    el.className = 'fig';
+    el.setAttribute('role', 'img');
+    el.setAttribute('aria-label', `${fig.name} vinyl figure`);
+    el.dataset.idx = idx;
+    const bottom = fig.y + fig.h;
+    el.style.left = fig.x + 'px';
+    el.style.top = fig.y + 'px';
+    el.style.width = fig.w + 'px';
+    el.style.height = fig.h + 'px';
+    el.style.zIndex = 10 + Math.round(bottom);
+
+    el.innerHTML = `
+      <div class="b">
+        <div class="im" style="background-image:url('${fig.url}');background-position:${-fig.x}px ${-fig.y}px"></div>
+      </div>
+      <div class="hit" tabindex="0" role="button" aria-label="View ${fig.name} 360 degree figure"></div>
+      <div class="slabel">${fig.num}. ${fig.series} · $${fig.items[0].price}</div>
+    `;
+    stageEl.appendChild(el);
+    return el;
+  });
+
+  /* ===== VIDEO PRELOADERS & WEBGPU/WEBGL TURNTABLE (§7) ===== */
+  const videos = {};
+  function getVideo(key) {
+    if (videos[key]) return videos[key];
+    const v = document.createElement('video');
+    v.src = VIDEO_URLS[key];
+    v.crossOrigin = 'anonymous';
+    v.muted = true;
+    v.loop = true;
+    v.playsInline = true;
+    v.setAttribute('playsinline', '');
+    v.setAttribute('muted', '');
+    v.preload = 'auto';
+    videos[key] = v;
+    return v;
+  }
+
+  const hoverPrefetchTimers = {};
+  function schedulePrefetch(fig) {
+    if (videos[fig.vid]) return;
+    clearTimeout(hoverPrefetchTimers[fig.vid]);
+    hoverPrefetchTimers[fig.vid] = setTimeout(() => {
+      const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1));
+      idle(() => {
+        const v = getVideo(fig.vid);
+        v.load();
+      });
+    }, 850);
+  }
+
+  let activeTurn = null; // controller for currently spinning figure
+
+  function createKeyedGl(canvas, isMagenta) {
+    const gl = canvas.getContext('webgl', {
+      premultipliedAlpha: true,
+      alpha: true,
+      preserveDrawingBuffer: true,
+      antialias: false
+    });
+    if (!gl) return null;
+
+    const vsSrc = `
+      attribute vec2 aPos;
+      varying vec2 vUv;
+      void main(){
+        vUv = aPos * 0.5 + 0.5;
+        gl_Position = vec4(aPos, 0.0, 1.0);
+      }`;
+    const fsSrc = `
+      precision mediump float;
+      varying vec2 vUv;
+      uniform sampler2D uTex;
+      uniform float uX0;
+      uniform float uQW;
+      uniform float uMag;
+      void main(){
+        vec2 uv = vec2(vUv.x * (uQW / 2206.0) + (uX0 / 2206.0), vUv.y);
+        vec3 c = texture2D(uTex, uv).rgb;
+        float d;
+        if (uMag < 0.5) {
+          d = c.g - max(c.r, c.b);
+          c.g = min(c.g, max(c.r, c.b) * 0.96);
+        } else {
+          d = min(c.r, c.b) - c.g;
+          float sp = max(d, 0.0) * 0.9;
+          c.r -= sp;
+          c.b -= sp;
+        }
+        float a = 1.0 - smoothstep(0.10, 0.30, d);
+        float edge = smoothstep(0.0, 0.015, vUv.y) * smoothstep(0.0, 0.01, vUv.x) * smoothstep(0.0, 0.01, 1.0 - vUv.x);
+        a *= edge;
+        gl_FragColor = vec4(c * a, a);
+      }`;
+
+    const mk = (type, src) => {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null;
+    };
+    const vs = mk(gl.VERTEX_SHADER, vsSrc);
+    const fs = mk(gl.FRAGMENT_SHADER, fsSrc);
+    if (!vs || !fs) return null;
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs); gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
+    gl.useProgram(prog);
+
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(prog, 'aPos');
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+    const uX0 = gl.getUniformLocation(prog, 'uX0');
+    const uQW = gl.getUniformLocation(prog, 'uQW');
+    const uMag = gl.getUniformLocation(prog, 'uMag');
+    gl.uniform1f(uMag, isMagenta ? 1.0 : 0.0);
+
+    return {
+      gl, tex,
+      render(video, x0, qw) {
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.uniform1f(uX0, x0);
+        gl.uniform1f(uQW, qw);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      },
+      destroy() {
+        gl.deleteTexture(tex);
+        gl.deleteBuffer(buf);
+        gl.deleteProgram(prog);
+      }
+    };
+  }
+
+  function startTurntable(idx) {
+    stopTurntable();
+    const fig = FIGS[idx];
+    const figEl = figEls[idx];
+    const bEl = figEl.querySelector('.b');
+    const vid = getVideo(fig.vid);
+    const isMag = fig.chroma === 'magenta';
+
+    const glCv = document.createElement('canvas');
+    glCv.className = 'gl-cv';
+    glCv.width = fig.qw;
+    glCv.height = 946;
+    glCv.style.left = (fig.cl * 100) + '%';
+    glCv.style.top = (fig.ct * 100) + '%';
+    glCv.style.width = (fig.cw * 100) + '%';
+    glCv.style.height = (fig.ch * 100) + '%';
+
+    const scCv = document.createElement('canvas');
+    scCv.className = 'sc-cv';
+    scCv.width = fig.qw;
+    scCv.height = 946;
+    scCv.style.cssText = glCv.style.cssText;
+    const scCtx = scCv.getContext('2d', { willReadFrequently: true });
+
+    bEl.appendChild(glCv);
+    bEl.appendChild(scCv);
+
+    let renderer = createKeyedGl(glCv, isMag);
+    let fbCtx = null;
+    if (!renderer) {
+      fbCtx = glCv.getContext('2d', { willReadFrequently: true });
+    }
+
+    const SLOTS = 72;
+    const cache = new Array(SLOTS).fill(null);
+    const inflight = new Uint8Array(SLOTS);
+    let alive = true;
+    let dragging = false;
+    let coastRaf = 0;
+    let frameHandle = 0;
+    let isRVFC = 'requestVideoFrameCallback' in vid;
+    let pos = 0;
+    let vel = 0;
+    let firstFrameDrawn = false;
+    let swapBackPending = false;
+    let lastDrawnTime = -1;
+
+    function key2DFallback() {
+      if (!fbCtx || !vid.videoWidth) return;
+      fbCtx.drawImage(vid, fig.x0, 0, fig.qw, vid.videoHeight, 0, 0, glCv.width, glCv.height);
+      const img = fbCtx.getImageData(0, 0, glCv.width, glCv.height);
+      const d = img.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i], g = d[i + 1], b = d[i + 2];
+        const diff = isMag ? Math.min(r, b) - g : g - Math.max(r, b);
+        let a = 1;
+        if (diff >= 77) a = 0;
+        else if (diff > 25) {
+          const t = (diff - 25) / 52;
+          a = 1 - t * t * (3 - 2 * t);
+        }
+        if (isMag) {
+          const sp = Math.max(0, diff) * 0.9;
+          d[i] = Math.max(0, r - sp);
+          d[i + 2] = Math.max(0, b - sp);
+        } else {
+          d[i + 1] = Math.min(g, Math.max(r, b) * 0.96);
+        }
+        d[i + 3] = Math.round(a * 255);
+      }
+      fbCtx.putImageData(img, 0, 0);
+    }
+
+    function renderFrame(mediaTime) {
+      if (!alive || !vid.videoWidth) return;
+      try {
+        if (renderer) renderer.render(vid, fig.x0, fig.qw);
+        else key2DFallback();
+      } catch {
+        return;
+      }
+      if (!firstFrameDrawn) {
+        firstFrameDrawn = true;
+        figEl.classList.add('spin');
+      }
+      if (swapBackPending && !dragging) {
+        swapBackPending = false;
+        figEl.classList.remove('dragging');
+      }
+      const dur = vid.duration || 10;
+      const slot = Math.floor((((mediaTime % dur) + dur) % dur) / dur * SLOTS) % SLOTS;
+      if (!cache[slot] && !inflight[slot] && typeof createImageBitmap === 'function') {
+        inflight[slot] = 1;
+        createImageBitmap(glCv).then((bmp) => {
+          if (alive) cache[slot] = bmp;
+          else bmp.close();
+          inflight[slot] = 0;
+        }).catch(() => { inflight[slot] = 0; });
+      }
+    }
+
+    function loopRVFC(_now, meta) {
+      if (!alive) return;
+      if (!dragging) renderFrame(meta ? meta.mediaTime : vid.currentTime);
+      frameHandle = vid.requestVideoFrameCallback(loopRVFC);
+    }
+    function loopRAF() {
+      if (!alive) return;
+      if (!dragging && vid.readyState >= 2 && vid.currentTime !== lastDrawnTime) {
+        lastDrawnTime = vid.currentTime;
+        renderFrame(vid.currentTime);
+      }
+      frameHandle = requestAnimationFrame(loopRAF);
+    }
+
+    function findNearestSlot(idx0) {
+      if (cache[idx0]) return cache[idx0];
+      for (let off = 1; off < SLOTS / 2; off++) {
+        if (cache[(idx0 + off) % SLOTS]) return cache[(idx0 + off) % SLOTS];
+        if (cache[(idx0 - off + SLOTS) % SLOTS]) return cache[(idx0 - off + SLOTS) % SLOTS];
+      }
+      return null;
+    }
+
+    function drawScrub(p) {
+      const wrap = ((p % SLOTS) + SLOTS) % SLOTS;
+      const i0 = Math.floor(wrap);
+      const i1 = (i0 + 1) % SLOTS;
+      const frac = wrap - i0;
+      const b0 = findNearestSlot(i0);
+      const b1 = cache[i1];
+      scCtx.clearRect(0, 0, scCv.width, scCv.height);
+      if (b0) {
+        scCtx.globalAlpha = 1;
+        scCtx.drawImage(b0, 0, 0);
+      }
+      if (b1 && b1 !== b0 && frac > 0.02) {
+        scCtx.globalAlpha = frac;
+        scCtx.drawImage(b1, 0, 0);
+      }
+      scCtx.globalAlpha = 1;
+    }
+
+    const hitEl = figEl.querySelector('.hit');
+    let startX = 0, startPos = 0, lastX = 0, lastT = 0;
+
+    function onDown(e) {
+      if (!alive || state.openIdx !== idx) return;
+      const hasAny = cache.some(Boolean);
+      if (!hasAny) return;
+      e.stopPropagation();
+      cancelAnimationFrame(coastRaf);
+      dragging = true;
+      figEl.classList.add('dragging');
+      hintEl.classList.add('hide-drag');
+      vid.pause();
+      const dur = vid.duration || 10;
+      pos = (vid.currentTime / dur) * SLOTS;
+      startPos = pos;
+      startX = e.clientX;
+      lastX = e.clientX;
+      lastT = performance.now();
+      vel = 0;
+      drawScrub(pos);
+      hitEl.setPointerCapture?.(e.pointerId);
+    }
+    function onMove(e) {
+      if (!dragging) return;
+      const rect = scCv.getBoundingClientRect();
+      const dx = e.clientX - startX;
+      const nextPos = ((startPos - (dx / Math.max(120, rect.width)) * SLOTS * 0.8) % SLOTS + SLOTS) % SLOTS;
+      const now = performance.now();
+      const dt = Math.max(8, now - lastT);
+      const dpx = e.clientX - lastX;
+      vel = (-(dpx / Math.max(120, rect.width)) * SLOTS * 0.8) * (16 / dt);
+      lastX = e.clientX; lastT = now;
+      pos = nextPos;
+      drawScrub(pos);
+    }
+    function resumeFromPos() {
+      const dur = vid.duration || 10;
+      const target = (((pos % SLOTS) + SLOTS) % SLOTS) / SLOTS * dur;
+      swapBackPending = true;
+      const onSeeked = () => {
+        if (!alive) return;
+        vid.play().catch(() => {});
+        renderFrame(target);
+      };
+      vid.addEventListener('seeked', onSeeked, { once: true });
+      try { vid.currentTime = target; } catch { onSeeked(); }
+    }
+    function coast() {
+      if (!alive || dragging) return;
+      pos = ((pos + vel) % SLOTS + SLOTS) % SLOTS;
+      vel *= 0.93;
+      drawScrub(pos);
+      if (Math.abs(vel) >= 0.04) {
+        coastRaf = requestAnimationFrame(coast);
+      } else {
+        resumeFromPos();
+      }
+    }
+    function onUp() {
+      if (!dragging) return;
+      dragging = false;
+      hintEl.classList.remove('hide-drag');
+      if (Math.abs(vel) >= 0.05) {
+        coastRaf = requestAnimationFrame(coast);
+      } else {
+        resumeFromPos();
+      }
+    }
+
+    hitEl.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+
+    try { vid.currentTime = 0; } catch {}
+    vid.play().catch(() => {});
+    if (isRVFC) frameHandle = vid.requestVideoFrameCallback(loopRVFC);
+    else frameHandle = requestAnimationFrame(loopRAF);
+
+    activeTurn = {
+      stop() {
+        alive = false;
+        dragging = false;
+        cancelAnimationFrame(coastRaf);
+        if (isRVFC && vid.cancelVideoFrameCallback) {
+          try { vid.cancelVideoFrameCallback(frameHandle); } catch {}
+        } else {
+          cancelAnimationFrame(frameHandle);
+        }
+        hitEl.removeEventListener('pointerdown', onDown);
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+        vid.pause();
+        figEl.classList.remove('spin', 'dragging');
+        glCv.remove();
+        scCv.remove();
+        if (renderer) renderer.destroy();
+        cache.forEach((b) => { if (b && b.close) b.close(); });
+      }
+    };
+  }
+
+  function stopTurntable() {
+    if (activeTurn) { activeTurn.stop(); activeTurn = null; }
+  }
+
+  /* ===== BOTTOM BAR UPDATE (§5, §8) ===== */
+  let chipSwapTimer = null;
+  let currentBarIdx = -1;
+
+  let nameCleanTimer = null;
+  function renderName(fig, dir = 1, instant = false) {
+    clearTimeout(nameCleanTimer);
+    const existing = [...nameMaskEl.querySelectorAll('.nm')];
+    const old = existing.pop();
+    existing.forEach((n) => n.remove());
+
+    const next = document.createElement('div');
+    next.className = 'nm';
+    next.textContent = fig.name;
+    if (!instant) next.style.transform = `translateY(${dir * 110}%)`;
+    nameMaskEl.appendChild(next);
+
+    if (instant) {
+      if (old) old.remove();
+      return;
+    }
+    if (old) {
+      old.style.transform = `translateY(${-dir * 110}%)`;
+      nameCleanTimer = setTimeout(() => {
+        nameMaskEl.querySelectorAll('.nm').forEach((n) => { if (n !== next) n.remove(); });
+      }, 620);
+    }
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => { next.style.transform = 'translateY(0%)'; });
+    });
+  }
+
+  function renderChips(fig, instant = false) {
+    const build = () => {
+      chipsEl.innerHTML = fig.items.map((it, i) => `
+        <button type="button" class="chip ${instant ? '' : 'out'}" data-fig="${fig.id}" data-item="${i}" aria-label="Add ${it.name} to bag">
+          <span class="thumb" style="${itemCropStyle(fig, it)}"></span>
+          <span class="info">
+            <div class="cn">${it.name}</div>
+            <div class="cp">$${it.price}</div>
+          </span>
+        </button>
+      `).join('');
+      chipsEl.querySelectorAll('.chip').forEach((btn, i) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const f = FIGS.find((x) => x.id === btn.dataset.fig);
+          const it = f.items[Number(btn.dataset.item)];
+          const th = btn.querySelector('.thumb');
+          addToBag(f, it, th);
+        });
+        if (!instant) {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              btn.style.transitionDelay = (i * 0.05).toFixed(2) + 's';
+              btn.classList.remove('out');
+              setTimeout(() => { btn.style.transitionDelay = ''; }, 550);
+            });
+          });
+        }
+      });
+    };
+    clearTimeout(chipSwapTimer);
+    if (instant) { build(); return; }
+    chipsEl.querySelectorAll('.chip').forEach((btn) => btn.classList.add('out'));
+    chipSwapTimer = setTimeout(build, 180);
+  }
+
+  function updateBottomBar(idx, instant = false) {
+    if (idx === currentBarIdx && !instant) return;
+    const dir = idx > currentBarIdx ? 1 : -1;
+    currentBarIdx = idx;
+    state.activeIdx = idx;
+    const fig = FIGS[idx];
+    counterEl.textContent = `${fig.num} / 08`;
+    renderName(fig, dir, instant);
+    renderChips(fig, instant);
+  }
+
+  /* ===== RECEIPT (§9) ===== */
+  function updateReceipt(fig) {
+    document.getElementById('rcMeta').textContent = `DROP ${fig.num} · ${fig.series} SERIES · VINYL`;
+    const sub = fig.items.reduce((a, b) => a + b.price, 0);
+    const disc = sub * 0.1;
+    const tot = sub - disc;
+    document.getElementById('rcList').innerHTML = fig.items.map((it, i) => `
+      <li class="rc-row">
+        <span class="rn">0${i + 1}</span>
+        <span>${it.name}</span>
+        <span>$${it.price}</span>
+      </li>`).join('');
+    document.getElementById('rcSub').textContent = `$${sub.toFixed(2)}`;
+    document.getElementById('rcDisc').textContent = `−$${disc.toFixed(2)}`;
+    document.getElementById('rcTot').textContent = `$${tot.toFixed(2)}`;
+  }
+
+  /* ===== FLOOD (§6) ===== */
+  function triggerFlood(fig, originRect) {
+    const sx = originRect.left + originRect.width / 2;
+    const sy = originRect.top + originRect.height * 0.45;
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const R = Math.max(
+      Math.hypot(sx, sy),
+      Math.hypot(vw - sx, sy),
+      Math.hypot(sx, vh - sy),
+      Math.hypot(vw - sx, vh - sy)
+    );
+    const circle = document.createElement('i');
+    circle.style.background = fig.color;
+    circle.style.left = (sx - 160) + 'px';
+    circle.style.top = (sy - 160) + 'px';
+    floodEl.appendChild(circle);
+
+    const endScale = (2 * R + 40) / 320;
+    const anim = circle.animate(
+      [{ transform: 'scale(0)' }, { transform: `scale(${endScale.toFixed(3)})` }],
+      { duration: reducedMotion ? 10 : 750, easing: 'cubic-bezier(.6,0,.2,1)', fill: 'forwards' }
+    );
+    anim.onfinish = () => {
+      document.documentElement.style.setProperty('--bg', fig.color);
+      [...floodEl.children].forEach((node) => { if (node !== circle) node.remove(); });
+      setTimeout(() => { if (circle.parentNode && floodEl.children.length > 1) circle.remove(); }, 60);
+    };
+  }
+
+  function positionHint() {
+    if (state.openIdx < 0) return;
+    const r = figEls[state.openIdx].getBoundingClientRect();
+    const hw = hintEl.offsetWidth || 220;
+    const cx = Math.max(hw / 2 + 12, Math.min(window.innerWidth - hw / 2 - 12, r.left + r.width / 2));
+    const top = Math.min(window.innerHeight - 64, r.bottom + 12);
+    hintEl.style.left = cx + 'px';
+    hintEl.style.top = top + 'px';
+  }
+
+  /* ===== OPEN / CLOSE FIGURE (§6) ===== */
+  let wordSwapTimer = null;
+  function openFigure(idx) {
+    if (state.inSets) setMode('figures');
+    closeDrawer();
+    const prevIdx = state.openIdx >= 0 ? state.openIdx : state.wordIdx;
+    const dir = idx >= prevIdx ? 1 : -1;
+    state.openIdx = idx;
+    state.wordIdx = idx;
+    const fig = FIGS[idx];
+
+    state.vault.add(fig.id);
+    saveVault();
+
+    figEls.forEach((el, i) => {
+      el.classList.toggle('active', i === idx);
+      el.style.translate = '0px 0px';
+    });
+    farEl.style.translate = '0px 0px';
+    wordEl.style.translate = '0px 0px';
+
+    if (isPhone) layoutStage();
+    const rect = figEls[idx].getBoundingClientRect();
+    triggerFlood(fig, rect);
+    playSfx('flood');
+
+    clearTimeout(wordSwapTimer);
+    wordSwapTimer = setTimeout(() => swapWord(fig.series, dir), 140);
+
+    body.classList.add('focus');
+    body.classList.remove('hovering');
+    updateBottomBar(idx);
+    updateReceipt(fig);
+    requestAnimationFrame(positionHint);
+    hintEl.classList.add('show');
+    startTurntable(idx);
+  }
+
+  function closeFigure() {
+    if (state.openIdx < 0) return;
+    stopTurntable();
+    state.openIdx = -1;
+    body.classList.remove('focus');
+    figEls.forEach((el) => el.classList.remove('active'));
+    hintEl.classList.remove('show', 'hide-drag');
+  }
+
+  /* ===== SETS GRID MODE (§10) ===== */
+  function applySetsLayout() {
+    const cols = isPhone ? 2 : 4;
+    const rows = isPhone ? 4 : 2;
+    const areaW = isPhone ? 880 : 1360;
+    const areaH = isPhone ? 1100 : 640;
+    const startX = (1600 - areaW) / 2;
+    const startY = isPhone ? -60 : 150;
+    const cellW = areaW / cols;
+    const cellH = areaH / rows;
+
+    figEls.forEach((el, i) => {
+      const fig = FIGS[i];
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const jx = isPhone ? 0 : JITTER_X[i];
+      const jy = isPhone ? 0 : JITTER_Y[i];
+      const sc = Math.min((cellH * 0.66) / fig.h, (cellW * 0.70) / fig.w);
+      const targetCx = startX + cellW * (col + 0.5) + jx;
+      const targetBase = startY + cellH * (row + 0.82) + jy;
+      const dx = targetCx - (fig.x + fig.w / 2);
+      const dy = targetBase - (fig.y + fig.h);
+      el.style.translate = '0px 0px';
+      el.style.transformOrigin = '50% 100%';
+      el.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${sc.toFixed(4)})`;
+      const lbl = el.querySelector('.slabel');
+      if (lbl) lbl.style.fontSize = Math.round(20 / sc) + 'px';
+    });
+  }
+
+  function setMode(mode) {
+    const sets = mode === 'sets';
+    if (sets === state.inSets) return;
+    if (sets && state.openIdx >= 0) closeFigure();
+    state.inSets = sets;
+    body.classList.toggle('sets', sets);
+    document.getElementById('btnFigures').setAttribute('aria-pressed', String(!sets));
+    document.getElementById('btnSets').setAttribute('aria-pressed', String(sets));
+    if (sets) {
+      farEl.style.translate = '0px 0px';
+      wordEl.style.translate = '0px 0px';
+      applySetsLayout();
+    } else {
+      figEls.forEach((el) => {
+        el.style.transform = '';
+        el.style.transformOrigin = '';
+      });
+    }
+  }
+
+  /* ===== HOVER & PARALLAX (§4, §5) ===== */
+  let tx = 0, ty = 0, px = 0, py = 0;
+  let leaveTimer = null;
+
+  window.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'mouse') {
+      tx = e.clientX / window.innerWidth - 0.5;
+      ty = e.clientY / window.innerHeight - 0.5;
+      pillEl.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
+    }
+  }, { passive: true });
+
+  figEls.forEach((el, idx) => {
+    const hit = el.querySelector('.hit');
+    const fig = FIGS[idx];
+    hit.addEventListener('pointerenter', (e) => {
+      if (e.pointerType !== 'mouse' || state.openIdx >= 0 || state.drawer) return;
+      clearTimeout(leaveTimer);
+      body.classList.add('hovering');
+      updateBottomBar(idx);
+      schedulePrefetch(fig);
+      playSfx('hover');
+    });
+    hit.addEventListener('pointerleave', () => {
+      leaveTimer = setTimeout(() => body.classList.remove('hovering'), 60);
+    });
+    hit.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (state.openIdx === idx) return;
+      openFigure(idx);
+    });
+    hit.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openFigure(idx); }
+    });
+  });
+
+  function parallaxTick() {
+    px += (tx - px) * 0.07;
+    py += (ty - py) * 0.07;
+    if (!state.inSets && state.openIdx === -1 && !state.drawer && !reducedMotion && !body.classList.contains('pre')) {
+      for (let i = 0; i < figEls.length; i++) {
+        const fig = FIGS[i];
+        const d = (fig.y + fig.h - 430) / 400 + 0.6;
+        figEls[i].style.translate = `${(-px * 70 * d).toFixed(2)}px ${(-py * 14 * d).toFixed(2)}px`;
+      }
+      farEl.style.translate = `${(-px * 18).toFixed(2)}px ${(-py * 4).toFixed(2)}px`;
+      wordEl.style.translate = `${(-px * 26).toFixed(2)}px ${(-py * 6).toFixed(2)}px`;
+    }
+    requestAnimationFrame(parallaxTick);
+  }
+  requestAnimationFrame(parallaxTick);
+
+  /* ===== BAG, FLYING ARC & CHECKOUT (§8, Upgrade 4) ===== */
+  function flyToBag(sourceEl, fig, item) {
+    if (!sourceEl || reducedMotion) { popBag(); return; }
+    const sr = sourceEl.getBoundingClientRect();
+    const br = bagBtn.getBoundingClientRect();
+    const fly = document.createElement('div');
+    fly.className = 'fly-thumb';
+    fly.style.cssText += itemCropStyle(fig, item);
+    const x0 = sr.left + sr.width / 2 - 30;
+    const y0 = sr.top + sr.height / 2 - 30;
+    const x1 = br.left + br.width / 2 - 30;
+    const y1 = br.top + br.height / 2 - 30;
+    const xm = (x0 + x1) / 2;
+    const ym = Math.min(y0, y1) - 60;
+    fly.style.left = x0 + 'px';
+    fly.style.top = y0 + 'px';
+    document.body.appendChild(fly);
+
+    const anim = fly.animate([
+      { transform: 'translate(0,0) scale(1)', opacity: 1, offset: 0 },
+      { transform: `translate(${xm - x0}px, ${ym - y0}px) scale(.65)`, opacity: .9, offset: 0.6 },
+      { transform: `translate(${x1 - x0}px, ${y1 - y0}px) scale(.15)`, opacity: .4, offset: 1 }
+    ], { duration: 800, easing: 'cubic-bezier(.5,0,.3,1)', fill: 'forwards' });
+    anim.onfinish = () => {
+      fly.remove();
+      popBag();
+    };
+  }
+
+  function popBag() {
+    const cnt = state.bag.reduce((s, r) => s + r.qty, 0);
+    bagBtn.textContent = `BAG (${cnt})`;
+    document.getElementById('bagTitle').textContent = `YOUR BAG (${cnt})`;
+    bagBtn.classList.remove('pop');
+    void bagBtn.offsetWidth;
+    bagBtn.classList.add('pop');
+  }
+
+  function addToBag(fig, item, sourceEl, quiet = false) {
+    const key = `${fig.id}::${item.name}`;
+    const existing = state.bag.find((r) => r.key === key);
+    if (existing) existing.qty += 1;
+    else state.bag.push({ key, figId: fig.id, name: item.name, price: item.price, qty: 1, item, series: fig.series, color: fig.color });
+    playSfx('bag');
+    if (sourceEl) flyToBag(sourceEl, fig, item);
+    else popBag();
+    if (!quiet) showToast(`ADDED ${item.name} · $${item.price}`);
+    if (state.drawer === 'drBag') renderBag();
+  }
+
+  document.getElementById('rcAddAll').addEventListener('click', () => {
+    const fig = FIGS[state.openIdx >= 0 ? state.openIdx : state.activeIdx];
+    fig.items.forEach((it, i) => addToBag(fig, it, i === 0 ? document.getElementById('rcAddAll') : null, true));
+    showToast(`WHOLE ${fig.series} DROP ADDED (−10% IN BAG)`);
+  });
+
+  document.getElementById('shopBtn').addEventListener('click', (e) => {
+    const fig = FIGS[state.openIdx >= 0 ? state.openIdx : state.activeIdx];
+    addToBag(fig, fig.items[0], e.currentTarget);
+  });
+
+  /* ===== DRAWER MANAGEMENT ===== */
+  function openDrawer(id) {
+    closeDrawer(true);
+    state.drawer = id;
+    body.classList.add('drawer-open');
+    body.classList.remove('hovering');
+    backdropEl.classList.add('open');
+    document.getElementById(id).classList.add('open');
+    if (id === 'drStore') renderStore();
+    if (id === 'drVault') renderVault();
+    if (id === 'drBag') renderBag();
+  }
+  function closeDrawer(silent = false) {
+    if (!state.drawer && !silent) return;
+    document.querySelectorAll('.drawer.open').forEach((d) => d.classList.remove('open'));
+    backdropEl.classList.remove('open');
+    body.classList.remove('drawer-open');
+    state.drawer = null;
+  }
+  backdropEl.addEventListener('click', () => closeDrawer());
+  document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => closeDrawer()));
+
+  /* ===== UPGRADE 1: 24-ITEM STORE ===== */
+  const ALL_ITEMS = FIGS.flatMap((fig) => fig.items.map((it) => ({ ...it, fig })));
+
+  function renderStore() {
+    const cats = ['ALL', 'FIGURES', 'APPAREL', 'GEAR'];
+    document.getElementById('stCats').innerHTML = cats.map((c) =>
+      `<button type="button" class="fpill ${state.stCat === c ? 'on' : ''}" data-cat="${c}">${c}</button>`
+    ).join('');
+    document.getElementById('stSeries').innerHTML = ['ALL', ...FIGS.map((f) => f.series)].map((s) =>
+      `<button type="button" class="fpill ${state.stSeries === s ? 'on' : ''}" data-ser="${s}">${s}</button>`
+    ).join('');
+
+    let list = ALL_ITEMS.filter((x) => {
+      if (state.stCat !== 'ALL' && x.cat !== state.stCat) return false;
+      if (state.stSeries !== 'ALL' && x.fig.series !== state.stSeries) return false;
+      if (state.stQuery && !(x.name + ' ' + x.fig.name + ' ' + x.fig.series).toLowerCase().includes(state.stQuery.toLowerCase())) return false;
+      return true;
+    });
+    if (state.stSort === 'asc') list = [...list].sort((a, b) => a.price - b.price);
+    if (state.stSort === 'desc') list = [...list].sort((a, b) => b.price - a.price);
+
+    document.getElementById('stGrid').innerHTML = list.map((x) => `
+      <div class="st-card">
+        <div class="st-pic" style="background:${x.fig.color}">
+          <span class="st-badge">DROP ${x.fig.num}</span>
+          <span class="st-cat">${x.cat}</span>
+          <div class="orb" style="${itemCropStyle(x.fig, x)}"></div>
+        </div>
+        <div class="st-meta">
+          <div class="st-ser">${x.fig.series} · ${x.fig.edition}</div>
+          <div class="st-name">${x.name}</div>
+          <div class="st-price">$${x.price}.00</div>
+          <div class="st-actions">
+            <button type="button" class="btn-sm sec" data-inspect="${x.fig.id}">360°</button>
+            <button type="button" class="btn-sm pri" data-add="${x.fig.id}::${x.name}">+ ADD</button>
+          </div>
+        </div>
+      </div>`).join('') || `<p style="font-weight:700;color:#666">No items match your filter.</p>`;
+
+    document.querySelectorAll('[data-cat]').forEach((b) => b.addEventListener('click', () => { state.stCat = b.dataset.cat; renderStore(); }));
+    document.querySelectorAll('[data-ser]').forEach((b) => b.addEventListener('click', () => { state.stSeries = b.dataset.ser; renderStore(); }));
+    document.querySelectorAll('[data-inspect]').forEach((b) => b.addEventListener('click', () => {
+      const idx = FIGS.findIndex((f) => f.id === b.dataset.inspect);
+      openFigure(idx);
+    }));
+    document.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', () => {
+      const [fid, nm] = b.dataset.add.split('::');
+      const f = FIGS.find((x) => x.id === fid);
+      const it = f.items.find((x) => x.name === nm);
+      addToBag(f, it, null);
+    }));
+  }
+  document.getElementById('stSearch').addEventListener('input', (e) => { state.stQuery = e.target.value; renderStore(); });
+  document.getElementById('stSort').addEventListener('change', (e) => { state.stSort = e.target.value; renderStore(); });
+
+  /* ===== UPGRADE 2: BLIND-BOX MACHINE ===== */
+  document.querySelectorAll('.bb-mode').forEach((b) => {
+    b.addEventListener('click', () => {
+      state.packCount = Number(b.dataset.pack);
+      document.querySelectorAll('.bb-mode').forEach((x) => x.classList.toggle('on', x === b));
+    });
+  });
+
+  document.getElementById('bbCrackBtn').addEventListener('click', () => {
+    const pack = document.getElementById('bbPack');
+    const flash = document.getElementById('bbFlash');
+    const resEl = document.getElementById('bbResults');
+    pack.classList.remove('shaking');
+    flash.classList.remove('go');
+    void pack.offsetWidth;
+    pack.classList.add('shaking');
+    playSfx('crack');
+    setTimeout(() => {
+      flash.classList.add('go');
+      const pulls = [];
+      for (let i = 0; i < state.packCount; i++) {
+        const fig = FIGS[Math.floor(Math.random() * FIGS.length)];
+        const isChase = Math.random() < 0.12;
+        const serial = String(Math.floor(Math.random() * 250) + 1).padStart(3, '0');
+        state.vault.add(fig.id);
+        pulls.push({ fig, isChase, serial });
+      }
+      saveVault();
+      resEl.innerHTML = pulls.map((p) => `
+        <div class="bb-pull ${p.isChase ? 'chase' : ''}">
+          <div style="font-size:11px;font-weight:800;letter-spacing:.1em;margin-bottom:6px;color:${p.isChase ? '#9a6500' : '#555'}">
+            ${p.isChase ? '★ HOLO CHROME CHASE' : p.fig.rarity} · #${p.serial}/250
+          </div>
+          <div class="orb" style="background-color:${p.fig.color};${itemCropStyle(p.fig, p.fig.items[0])}"></div>
+          <div style="font-weight:900;font-size:22px;line-height:1">${p.fig.name}</div>
+          <div style="font-size:12px;font-weight:700;color:#666;margin-bottom:8px">${p.fig.series} SERIES</div>
+          <div style="display:flex;gap:6px">
+            <button type="button" class="btn-sm sec" data-bb-spin="${p.fig.id}">360°</button>
+            <button type="button" class="btn-sm pri" data-bb-add="${p.fig.id}">ADD</button>
+          </div>
+        </div>
+      `).join('');
+      resEl.querySelectorAll('[data-bb-spin]').forEach((b) => b.addEventListener('click', () => {
+        openFigure(FIGS.findIndex((f) => f.id === b.dataset.bbSpin));
+      }));
+      resEl.querySelectorAll('[data-bb-add]').forEach((b) => b.addEventListener('click', () => {
+        const f = FIGS.find((x) => x.id === b.dataset.bbAdd);
+        addToBag(f, { name: `CAPSULE: ${f.name}`, price: 54, cat: 'FIGURES', hx: f.items[0].hx, hy: f.items[0].hy, r: f.items[0].r }, null);
+      }));
+      showToast(pulls.some((p) => p.isChase) ? 'CHROME CHASE UNLOCKED!' : `CRACKED ${pulls.length} CAPSULE${pulls.length > 1 ? 'S' : ''}!`);
+    }, 520);
+  });
+
+  /* ===== UPGRADE 3: VAULT, NFC PASS & FOOTER ===== */
+  function renderVault() {
+    const fig = FIGS[state.openIdx >= 0 ? state.openIdx : state.activeIdx];
+    const serial = `FG-2026-${fig.id.toUpperCase()}-04${fig.num}`;
+    document.getElementById('vaultBody').innerHTML = `
+      <div class="nfc-card" style="background:${fig.color}">
+        <div class="nfc-top">
+          <div>
+            <div style="font-size:11px;font-weight:800;letter-spacing:.12em;opacity:.9">NFC AUTHENTICITY CERTIFICATE</div>
+            <div style="font-weight:900;font-style:italic;font-size:38px;line-height:1">${fig.name}</div>
+            <div style="font-size:13px;font-weight:700;letter-spacing:.08em;margin-top:4px">#${serial}</div>
+          </div>
+          <div style="width:68px;height:68px;background:#fff;padding:4px;border-radius:6px">${buildQrSvg(serial)}</div>
+        </div>
+        <div style="margin-top:10px"><span class="nfc-chip"><span class="nfc-dot"></span>TAP VERIFIED · ${fig.edition}</span></div>
+        <div class="nfc-specs">
+          <div class="nfc-box"><small>MATERIAL</small><b>72A SOFT PVC</b></div>
+          <div class="nfc-box"><small>HEIGHT</small><b>${fig.heightCm} CM</b></div>
+          <div class="nfc-box"><small>WEIGHT</small><b>${fig.weightG} G</b></div>
+          <div class="nfc-box"><small>SCULPTOR</small><b>${fig.sculptor.toUpperCase()}</b></div>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px">
+        <strong style="font-size:18px;font-weight:900;letter-spacing:.04em">COLLECTION VAULT</strong>
+        <span style="font-size:14px;font-weight:800;color:#555">${state.vault.size} / 8 UNLOCKED</span>
+      </div>
+      <div class="vault-grid">
+        ${FIGS.map((f) => `
+          <button type="button" class="v-slot ${state.vault.has(f.id) ? 'owned' : ''}" data-vopen="${f.id}">
+            <div class="mini" style="background-color:${f.color};${itemCropStyle(f, f.items[0])}"></div>
+            <span>${f.name}</span>
+          </button>`).join('')}
+      </div>
+
+      <div style="background:#fff;border:2px solid #111;border-radius:10px;padding:14px;margin-bottom:14px">
+        <strong style="font-size:16px;font-weight:900;letter-spacing:.05em">COLLECTOR LORE · ${fig.series}</strong>
+        <p style="font-size:15px;font-weight:600;color:#333;margin-top:4px;line-height:1.35">${fig.lore} Hand-sprayed matte vinyl coating with magnetic black display base.</p>
+      </div>
+
+      <div style="background:#fff;border:2px solid #111;border-radius:10px;padding:14px">
+        <strong style="font-size:15px;font-weight:900;letter-spacing:.06em">JOIN DROP ALERTS</strong>
+        <form class="v-news" id="newsForm" style="margin-top:8px">
+          <input type="email" required placeholder="collector@domain.com">
+          <button type="submit">NOTIFY ME</button>
+        </form>
+      </div>
+
+      <footer class="v-footer">
+        <div><b>FIGGO® Collectibles</b> · Street Vinyl Studio · Drop 01–08 (2026)</div>
+        <div>Insured global shipping · 30-day collector returns · NFC chip warranty</div>
+        <div style="color:#777">Demo storefront experience (MIT Licensed). No real payment is charged.</div>
+      </footer>
+    `;
+    document.querySelectorAll('[data-vopen]').forEach((b) => b.addEventListener('click', () => {
+      openFigure(FIGS.findIndex((f) => f.id === b.dataset.vopen));
+    }));
+    document.getElementById('newsForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      showToast('REGISTERED FOR DROP 02 ALERTS!');
+      e.target.reset();
+    });
+  }
+
+  /* ===== UPGRADE 4: BAG & SIMULATED CHECKOUT ===== */
+  function calcBagTotals() {
+    const sub = state.bag.reduce((s, r) => s + r.price * r.qty, 0);
+    // Automatic 10% Whole Drop discount per figure where all 3 items exist in bag
+    let bundleDisc = 0;
+    FIGS.forEach((f) => {
+      const sets = Math.min(...f.items.map((it) => {
+        const row = state.bag.find((r) => r.key === `${f.id}::${it.name}`);
+        return row ? row.qty : 0;
+      }));
+      if (sets > 0) {
+        const dropPrice = f.items.reduce((a, b) => a + b.price, 0);
+        bundleDisc += sets * dropPrice * 0.10;
+      }
+    });
+    const promoRate = state.promo === 'FIGGO10' ? 0.10 : state.promo === 'STREET15' ? 0.15 : 0;
+    const promoDisc = Math.max(0, sub - bundleDisc) * promoRate;
+    const total = Math.max(0, sub - bundleDisc - promoDisc);
+    return { sub, bundleDisc, promoDisc, total };
+  }
+
+  function renderBag() {
+    const bodyEl = document.getElementById('bagBody');
+    const footEl = document.getElementById('bagFoot');
+
+    if (state.lastOrder) {
+      const o = state.lastOrder;
+      bodyEl.innerHTML = `
+        <div class="order-rc rc-zig">
+          <div class="rc-logo">FIGGO<sup>®</sup></div>
+          <div class="rc-meta">ORDER CONFIRMED · #${o.id}</div>
+          <ol class="rc-list">
+            ${o.items.map((r, i) => `
+              <li class="rc-row">
+                <span class="rn">0${i + 1}</span>
+                <span>${r.name} ×${r.qty}</span>
+                <span>$${(r.price * r.qty).toFixed(2)}</span>
+              </li>`).join('')}
+          </ol>
+          <div class="rc-sums">
+            <div class="rc-sline"><span>COLLECTOR</span><span>${o.buyer}</span></div>
+            <div class="rc-sline"><span>METHOD</span><span>${o.method}</span></div>
+            <div class="rc-sline"><span>SHIPPING</span><span>${o.sub >= 150 ? 'FREE' : '$12.00'}</span></div>
+          </div>
+          <div class="rc-total"><span>TOTAL</span><b>$${o.finalTotal.toFixed(2)}</b></div>
+          <div class="rc-bar" aria-hidden="true"></div>
+          <div class="rc-thx">DEMO ORDER ONLY · NO REAL CHARGE</div>
+        </div>
+        <button type="button" class="bb-cta" style="background:#111" id="copyOrderBtn">COPY ORDER #${o.id}</button>
+        <button type="button" class="btn-sm sec" style="width:100%;height:42px;margin-top:10px" id="newOrderBtn">CONTINUE COLLECTING</button>
+      `;
+      footEl.innerHTML = '';
+      document.getElementById('copyOrderBtn').addEventListener('click', () => {
+        navigator.clipboard?.writeText(o.id).catch(() => {});
+        showToast(`COPIED #${o.id}`);
+      });
+      document.getElementById('newOrderBtn').addEventListener('click', () => { state.lastOrder = null; closeDrawer(); });
+      return;
+    }
+
+    if (!state.bag.length) {
+      bodyEl.innerHTML = `
+        <div style="text-align:center;padding:56px 20px">
+          <div style="font-weight:900;font-style:italic;font-size:38px">BAG IS EMPTY</div>
+          <p style="font-size:16px;font-weight:600;color:#666;margin:8px 0 18px">Hover the crowd, add chips, or crack a Mystery Blind Box.</p>
+          <button type="button" class="btn-sm pri" style="width:200px;height:42px" id="emptyShopBtn">BROWSE 24 ITEMS</button>
+        </div>`;
+      footEl.innerHTML = '';
+      document.getElementById('emptyShopBtn').addEventListener('click', () => openDrawer('drStore'));
+      return;
+    }
+
+    const { sub, bundleDisc, promoDisc, total } = calcBagTotals();
+    const pct = Math.min(100, (sub / 150) * 100);
+    const rem = Math.max(0, 150 - sub);
+
+    bodyEl.innerHTML = `
+      <div class="ship-meter">
+        <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:800;letter-spacing:.05em">
+          <span>${rem > 0 ? `ADD $${rem.toFixed(0)} FOR FREE INSURED SHIPPING` : '✓ FREE INSURED SHIPPING UNLOCKED'}</span>
+          <span>${Math.round(pct)}%</span>
+        </div>
+        <div class="ship-track"><div class="ship-fill" style="width:${pct}%"></div></div>
+      </div>
+
+      ${state.bag.map((r) => {
+        const fig = FIGS.find((f) => f.id === r.figId);
+        return `
+          <div class="bag-row">
+            <div class="bag-orb" style="background-color:${r.color};${itemCropStyle(fig, r.item)}"></div>
+            <div>
+              <div style="font-size:11px;font-weight:800;color:#666;letter-spacing:.08em">${r.series}</div>
+              <div style="font-size:20px;font-weight:900;line-height:1">${r.name}</div>
+              <div class="qty-ctrl">
+                <button type="button" data-q="-1" data-k="${r.key}">−</button>
+                <span style="font-weight:800;min-width:18px;text-align:center">${r.qty}</span>
+                <button type="button" data-q="1" data-k="${r.key}">+</button>
+              </div>
+            </div>
+            <div style="text-align:right">
+              <div style="font-size:20px;font-weight:900">$${(r.price * r.qty).toFixed(2)}</div>
+              <button type="button" data-rm="${r.key}" style="font-size:12px;font-weight:800;color:#888;text-decoration:underline;margin-top:4px">REMOVE</button>
+            </div>
+          </div>`;
+      }).join('')}
+
+      <div style="display:flex;gap:8px;margin:14px 0">
+        <input class="st-inp" id="promoInp" placeholder="PROMO: FIGGO10 OR STREET15" value="${state.promo}">
+        <button type="button" class="btn-sm pri" style="flex:none;width:96px;height:40px" id="promoApply">APPLY</button>
+      </div>
+
+      <form id="checkoutForm" style="background:#fff;border:2px solid #111;border-radius:12px;padding:14px">
+        <div style="font-size:13px;font-weight:900;letter-spacing:.08em;margin-bottom:6px">EXPRESS RESERVE CHECKOUT (DEMO)</div>
+        <div class="pay-opt">
+          ${['Collector Credit', 'Apple Pay Demo', 'Drop Invoice'].map((m) =>
+            `<button type="button" class="${state.payMethod === m ? 'on' : ''}" data-pm="${m}">${m.toUpperCase()}</button>`
+          ).join('')}
+        </div>
+        <div class="d-field"><label>FULL NAME</label><input id="ckName" required placeholder="Ahmed Ali Ghori"></div>
+        <div class="d-field"><label>EMAIL</label><input id="ckEmail" type="email" required placeholder="collector@figgo.studio"></div>
+        <div class="d-field"><label>CITY</label><input id="ckCity" required placeholder="Tokyo / New York / Hyderabad"></div>
+      </form>
+    `;
+
+    footEl.innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:4px;margin-bottom:10px;font-weight:700;font-size:15px">
+        <div style="display:flex;justify-content:space-between"><span>SUBTOTAL</span><span>$${sub.toFixed(2)}</span></div>
+        ${bundleDisc > 0 ? `<div style="display:flex;justify-content:space-between;color:#15803d"><span>WHOLE DROP −10%</span><span>−$${bundleDisc.toFixed(2)}</span></div>` : ''}
+        ${promoDisc > 0 ? `<div style="display:flex;justify-content:space-between;color:#15803d"><span>PROMO (${state.promo})</span><span>−$${promoDisc.toFixed(2)}</span></div>` : ''}
+        <div style="display:flex;justify-content:space-between;font-size:24px;font-weight:900;margin-top:4px"><span>TOTAL</span><span>$${total.toFixed(2)}</span></div>
+      </div>
+      <button type="button" class="bb-cta" id="placeOrderBtn">COMPLETE DEMO ORDER →</button>
+    `;
+
+    bodyEl.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', () => {
+      const row = state.bag.find((r) => r.key === b.dataset.k);
+      if (!row) return;
+      row.qty += Number(b.dataset.q);
+      if (row.qty <= 0) state.bag = state.bag.filter((r) => r !== row);
+      popBag(); renderBag();
+    }));
+    bodyEl.querySelectorAll('[data-rm]').forEach((b) => b.addEventListener('click', () => {
+      state.bag = state.bag.filter((r) => r.key !== b.dataset.rm);
+      popBag(); renderBag();
+    }));
+    bodyEl.querySelectorAll('[data-pm]').forEach((b) => b.addEventListener('click', () => {
+      state.payMethod = b.dataset.pm; renderBag();
+    }));
+    document.getElementById('promoApply').addEventListener('click', () => {
+      const code = document.getElementById('promoInp').value.trim().toUpperCase();
+      if (code === 'FIGGO10' || code === 'STREET15') {
+        state.promo = code; showToast(`APPLIED ${code}`);
+      } else {
+        state.promo = ''; showToast('TRY FIGGO10 OR STREET15');
+      }
+      renderBag();
+    });
+    document.getElementById('placeOrderBtn').addEventListener('click', () => {
+      const form = document.getElementById('checkoutForm');
+      if (!form.reportValidity()) return;
+      const oid = 'FG-' + Math.floor(1000 + Math.random() * 9000);
+      const shipping = sub >= 150 ? 0 : 12;
+      state.lastOrder = {
+        id: oid,
+        buyer: document.getElementById('ckName').value.trim().toUpperCase(),
+        method: state.payMethod.toUpperCase(),
+        items: [...state.bag],
+        sub,
+        finalTotal: total + shipping
+      };
+      state.bag = [];
+      state.promo = '';
+      popBag();
+      playSfx('crack');
+      renderBag();
+      showToast(`ORDER #${oid} CONFIRMED!`);
+    });
+  }
+
+  /* ===== GLOBAL CONTROLS & KEYBOARD / SWIPE (§6) ===== */
+  document.getElementById('openStoreBtn').addEventListener('click', () => openDrawer('drStore'));
+  document.getElementById('openBlindBtn').addEventListener('click', () => openDrawer('drBlindBox'));
+  document.getElementById('openVaultBtn').addEventListener('click', () => openDrawer('drVault'));
+  document.getElementById('qr').addEventListener('click', () => openDrawer('drVault'));
+  document.getElementById('bagBtn').addEventListener('click', () => openDrawer('drBag'));
+  document.getElementById('sfxBtn').addEventListener('click', (e) => {
+    state.sfx = !state.sfx;
+    e.currentTarget.classList.toggle('on', state.sfx);
+    e.currentTarget.setAttribute('aria-pressed', String(state.sfx));
+    e.currentTarget.textContent = state.sfx ? 'SFX ON' : 'SFX OFF';
+    if (state.sfx) playSfx('hover');
+  });
+  document.getElementById('logo').addEventListener('click', () => {
+    closeDrawer();
+    if (state.openIdx >= 0) closeFigure();
+    if (state.inSets) setMode('figures');
+  });
+  document.getElementById('btnFigures').addEventListener('click', () => setMode('figures'));
+  document.getElementById('btnSets').addEventListener('click', () => setMode('sets'));
+  document.getElementById('moreBtn').addEventListener('click', () => openFigure(state.activeIdx));
+  document.getElementById('x').addEventListener('click', (e) => { e.stopPropagation(); closeFigure(); });
+
+  // Click outside figure / receipt / UI closes focus mode
+  document.addEventListener('click', (e) => {
+    if (state.openIdx < 0 || state.drawer) return;
+    if (e.target.closest('.fig.active') || e.target.closest('#rc') || e.target.closest('#top') || e.target.closest('#bot') || e.target.closest('#x') || e.target.closest('#qr')) return;
+    closeFigure();
+  });
+
+  function stepFigure(delta) {
+    const base = state.openIdx >= 0 ? state.openIdx : state.activeIdx;
+    const next = (base + delta + FIGS.length) % FIGS.length;
+    if (state.openIdx >= 0) openFigure(next);
+    else {
+      updateBottomBar(next);
+      if (isPhone) layoutStage();
+    }
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (state.drawer) closeDrawer();
+      else if (state.openIdx >= 0) closeFigure();
+    } else if (e.key === 'ArrowRight' && !state.drawer) {
+      stepFigure(1);
+    } else if (e.key === 'ArrowLeft' && !state.drawer) {
+      stepFigure(-1);
+    } else if (e.key === 'Enter' && !state.drawer && state.openIdx < 0 && document.activeElement === body) {
+      openFigure(state.activeIdx);
+    }
+  });
+
+  // Phone swipe support (§6)
+  let touchX0 = 0, touchY0 = 0;
+  stageEl.parentElement.addEventListener('touchstart', (e) => {
+    if (state.drawer || state.openIdx >= 0) return;
+    touchX0 = e.touches[0].clientX;
+    touchY0 = e.touches[0].clientY;
+  }, { passive: true });
+  stageEl.parentElement.addEventListener('touchend', (e) => {
+    if (state.drawer || state.openIdx >= 0 || !touchX0) return;
+    const dx = e.changedTouches[0].clientX - touchX0;
+    const dy = e.changedTouches[0].clientY - touchY0;
+    touchX0 = 0;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) {
+      stepFigure(dx < 0 ? 1 : -1);
+    }
+  }, { passive: true });
+
+  window.addEventListener('resize', layoutStage);
+
+  /* ===== INITIALIZE & PRELOAD INTRO (§3, §4) ===== */
+  layoutStage();
+  updateBottomBar(1, true); // KAI ("02 / 08")
+  updateReceipt(FIGS[1]);
+
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => {
+      fitCache.clear();
+      FIGS.forEach((f) => measureWordFit(f.series));
+      const fresh = makeWordNode(currentWordText, null);
+      wordEl.innerHTML = '';
+      wordEl.appendChild(fresh);
+      wordNode = fresh;
+    });
+  }
+
+  function revealCrowd() {
+    if (!body.classList.contains('pre')) return;
+    figEls.forEach((el, i) => {
+      const f = FIGS[i];
+      const delay = 0.15 + Math.abs((f.x + f.w / 2) - 800) / 1600;
+      el.style.transitionDelay = delay.toFixed(3) + 's';
+    });
+    requestAnimationFrame(() => {
+      body.classList.remove('pre');
+      setTimeout(() => {
+        figEls.forEach((el) => { el.style.transitionDelay = ''; });
+      }, 1400);
+    });
+  }
+
+  const preloadUrls = [FAR_URL, ...FIGS.map((f) => f.url)];
+  Promise.race([
+    Promise.allSettled(preloadUrls.map((u) => {
+      const im = new Image();
+      im.src = u;
+      return im.decode ? im.decode().catch(() => {}) : new Promise((r) => { im.onload = im.onerror = r; });
+    })),
+    new Promise((r) => setTimeout(r, 3500))
+  ]).then(revealCrowd);
+})();
+</script>
+</body>
+</html>
